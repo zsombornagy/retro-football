@@ -1,5 +1,6 @@
 import { HALF_OPTIONS, type App, type Scene } from '../app';
 import { sound } from '../core/audio';
+import { music } from '../core/music';
 import { VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import { TEAMS, awayKit, homeKit } from '../data/teams';
@@ -13,7 +14,9 @@ const ROWS = ['HOME TEAM', 'AWAY TEAM', 'HALF LENGTH', 'CPU LEVEL', 'NEXT'];
 export class SetupScene implements Scene {
   private sel = 0;
 
-  constructor(private app: App) {}
+  constructor(private app: App) {
+    music.play('menu');
+  }
 
   update(): void {
     const m = this.app.input.menu;

@@ -1,5 +1,6 @@
 import type { App, Scene } from '../app';
 import { sound } from '../core/audio';
+import { music } from '../core/music';
 import { CX, PITCH_H, VIEW_H, VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import { dist } from '../core/math';
@@ -21,6 +22,7 @@ export class MatchScene implements Scene {
   ) {
     this.match = new Match(cfg);
     sound.crowd(0.06);
+    music.play(null);
   }
 
   update(dt: number): void {

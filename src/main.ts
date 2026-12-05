@@ -27,6 +27,9 @@ window.addEventListener('pointerdown', unlock);
 const input = new Input(window);
 const app = new App(g, input);
 
+// Handy for poking at the game from the browser console during development.
+if (import.meta.env.DEV) (window as unknown as { app: App }).app = app;
+
 // Fixed-step simulation, rendered once per animation frame.
 let last = performance.now();
 let acc = 0;

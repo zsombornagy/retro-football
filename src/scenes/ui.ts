@@ -2,7 +2,7 @@ import type { App } from '../app';
 import { CY, VIEW_H, VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import type { Kit } from '../data/teams';
-import { drawPlayerSprite } from '../game/render';
+import { drawShadow, drawSprite, getSprite } from '../game/sprites';
 
 export const YELLOW = '#ffe45a';
 export const GREY = '#9aa3b5';
@@ -32,7 +32,8 @@ export function drawMenu(g: CanvasRenderingContext2D, app: App, items: string[],
 export function drawKit(g: CanvasRenderingContext2D, kit: Kit, x: number, y: number, scale = 2, frame = 0): void {
   g.save();
   g.setTransform(scale, 0, 0, scale, Math.round(x), Math.round(y));
-  drawPlayerSprite(g, kit, '#e0ac69', '#3a2510', 0, 0, 1, frame);
+  drawShadow(g, 0, 0);
+  drawSprite(g, getSprite(kit, '#e0ac69', '#3a2510', false, 'front', 'run', frame), 0, 0);
   g.restore();
 }
 

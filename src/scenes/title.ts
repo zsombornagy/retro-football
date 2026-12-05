@@ -1,21 +1,46 @@
 import type { App, Scene } from '../app';
 import { sound } from '../core/audio';
 import { VIEW_H, VIEW_W } from '../core/constants';
-import { drawText } from '../core/font';
+import { drawText, drawTextOutlined } from '../core/font';
+import { music } from '../core/music';
 import { TEAMS, homeKit } from '../data/teams';
 import { HowToScene } from './howto';
 import { SetupScene } from './setup';
 import { GREY, YELLOW, drawBackdrop, drawKit, drawMenu } from './ui';
+
+/** A big spinning pixel football, drawn pixel by pixel. */
+function drawBigBall(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, spin: number): void {
+  // Patch centres: one in the middle and five around it, rotating with the spin.
+  const patches: Array<[number, number, number]> = [[Math.sin(spin) * 1.5, Math.cos(spin * 0.7), 2.1]];
+  for (let i = 0; i < 5; i++) {
+    const a = spin + (i * Math.PI * 2) / 5;
+    patches.push([Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85, 1.7]);
+  }
+  for (let y = -r; y <= r; y++) {
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y);
+      if (d > r + 0.4) continue;
+      let color = '#ffffff';
+      if (d > r - 0.6) color = '#10161e';
+      else if (patches.some(([px, py, pr]) => Math.hypot(x - px, y - py) < pr)) color = '#2a2f3a';
+      else if (x + y > r * 0.6) color = '#c9ced8'; // shading on the lower right
+      g.fillStyle = color;
+      g.fillRect(cx + x, cy + y, 1, 1);
+    }
+  }
+}
 
 export class TitleScene implements Scene {
   private sel = 0;
 
   constructor(private app: App) {
     sound.crowd(0);
+    music.play('menu');
   }
 
   private items(): string[] {
-    return ['PLAY', 'HOW TO PLAY', `SOUND: ${this.app.settings.muted ? 'OFF' : 'ON'}`];
+    const s = this.app.settings;
+    return ['PLAY', 'HOW TO PLAY', `MUSIC: ${s.music ? 'ON' : 'OFF'}`, `SOUND: ${s.muted ? 'OFF' : 'ON'}`];
   }
 
   update(): void {
@@ -28,25 +53,37 @@ export class TitleScene implements Scene {
       sound.select();
       if (this.sel === 0) this.app.go(new SetupScene(this.app));
       else if (this.sel === 1) this.app.go(new HowToScene(this.app));
+      else if (this.sel === 2) this.app.toggleMusic();
       else this.app.toggleMute();
     }
   }
 
   render(g: CanvasRenderingContext2D): void {
     const app = this.app;
+    const t = app.t;
     drawBackdrop(g, app);
-    const bob = Math.round(Math.sin(app.t * 2) * 2);
-    drawText(g, 'PIXEL', VIEW_W / 2, 22 + bob, '#ffffff', 5, 'center', '#8a1f1f');
-    drawText(g, 'PITCH', VIEW_W / 2, 60 - bob, YELLOW, 5, 'center', '#8a1f1f');
+    const bob = Math.round(Math.sin(t * 2) * 2);
+    drawTextOutlined(g, 'PIXEL', VIEW_W / 2 - 14, 16 + bob, '#ffffff', '#10161e', 5, 'center', '#8a1f1f');
+    drawTextOutlined(g, 'PITCH', VIEW_W / 2 - 14, 52 - bob, YELLOW, '#10161e', 5, 'center', '#8a1f1f');
+
+    // The ball bounces beside the logo.
+    const h = Math.abs(Math.sin(t * 3.2)) * 34;
+    const bx = VIEW_W / 2 + 66;
+    const floor = 82;
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    const sw = Math.round(14 - h / 6);
+    g.fillRect(bx - (sw >> 1), floor + 9, sw, 2);
+    drawBigBall(g, bx, Math.round(floor - h), 9, t * 4);
+
     drawText(g, 'RETRO FOOTBALL FOR 1-4 PLAYERS', VIEW_W / 2, 100, GREY, 1, 'center');
 
     // A little parade of kits running along the bottom.
     for (let i = 0; i < TEAMS.length; i++) {
-      const x = ((app.t * 30 + i * 46) % (VIEW_W + 40)) - 20;
-      drawKit(g, homeKit(TEAMS[i]), x, VIEW_H - 14, 1, Math.floor(app.t * 8 + i) % 4);
+      const x = ((t * 30 + i * 46) % (VIEW_W + 40)) - 20;
+      drawKit(g, homeKit(TEAMS[i]), x, VIEW_H - 12, 1, Math.floor(t * 8 + i) % 4);
     }
 
-    drawMenu(g, app, this.items(), this.sel, 132, 14);
+    drawMenu(g, app, this.items(), this.sel, 122, 13);
     drawText(g, 'KICK = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'M = MUTE    F11 = FULL SCREEN', VIEW_W / 2, 196, GREY, 1, 'center');
   }

@@ -96,3 +96,36 @@ describe('match simulation', () => {
     expect(m.teams[0].dir).toBe(-1);
   });
 });
+
+describe('goals', () => {
+  it('keeps the ball in the net during the celebration', () => {
+    let total = 0;
+    for (let k = 0; k < 4; k++) {
+      const m = new Match({ home: TEAMS[0], away: TEAMS[1], halfSeconds: 300, level: 2, humans: [] });
+      let checked = 0;
+      for (let i = 0; i < 60 * 600 && checked < 2; i++) {
+        m.step(STEP);
+        if (m.phase === 'goal' && m.phaseT < 0.5 && m.scorer) {
+          const top = m.scorer.attackGoalY === 0;
+          expect(top ? m.ball.y < 0 : m.ball.y > 880).toBe(true);
+          checked++;
+          total++;
+          while (m.phase === 'goal') m.step(STEP);
+        }
+      }
+    }
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it('reports events for the visual effects and caps the queue', () => {
+    const m = new Match({ home: TEAMS[0], away: TEAMS[1], halfSeconds: 60, level: 1, humans: [] });
+    const seen = new Set<string>();
+    for (let i = 0; i < 60 * 60; i++) {
+      m.step(STEP);
+      for (const e of m.events) seen.add(e.type);
+      expect(m.events.length).toBeLessThanOrEqual(64);
+      if (i % 2) m.events.length = 0; // a renderer would drain these each frame
+    }
+    expect(seen.has('kick')).toBe(true);
+  });
+});

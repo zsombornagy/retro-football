@@ -60,3 +60,27 @@ export function drawText(
   if (shadow) drawRaw(ctx, s, sx + scale, sy + scale, shadow, scale);
   drawRaw(ctx, s, sx, sy, color, scale);
 }
+
+/** Text with a solid outline all round, for big banners and logos. */
+export function drawTextOutlined(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+  outline: string,
+  scale = 1,
+  align: Align = 'left',
+  drop: string | null = null,
+): void {
+  const s = text.toUpperCase();
+  const w = textWidth(s, scale);
+  const sx = Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x);
+  const sy = Math.round(y);
+  const o = Math.max(1, Math.floor(scale / 2));
+  if (drop) drawRaw(ctx, s, sx + o * 2, sy + o * 2, drop, scale);
+  for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]]) {
+    drawRaw(ctx, s, sx + dx, sy + dy, outline, scale);
+  }
+  drawRaw(ctx, s, sx, sy, color, scale);
+}

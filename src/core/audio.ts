@@ -1,3 +1,5 @@
+import { music } from './music';
+
 /**
  * All sound is synthesised with the Web Audio API: no audio files needed.
  * Browsers only allow audio after a user gesture, so call unlock() from a key/click handler.
@@ -24,6 +26,7 @@ class SoundFX {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this.startCrowd();
+      music.attach(ctx, this.master, this.noise);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }

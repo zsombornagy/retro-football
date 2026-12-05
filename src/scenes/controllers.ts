@@ -1,5 +1,6 @@
 import { HALF_OPTIONS, type App, type Scene, type Side } from '../app';
 import { sound } from '../core/audio';
+import { music } from '../core/music';
 import { HUMAN_COLORS, VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import type { Device } from '../core/input';
@@ -13,7 +14,9 @@ const COL_X: Record<Side, number> = { [-1]: 60, 0: 160, 1: 260 };
 
 /** Every keyboard set and gamepad picks a side: home, away, or sitting out. */
 export class ControllersScene implements Scene {
-  constructor(private app: App) {}
+  constructor(private app: App) {
+    music.play('menu');
+  }
 
   private side(d: Device): Side {
     return this.app.settings.sides[d.id] ?? 0;

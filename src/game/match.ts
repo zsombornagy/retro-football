@@ -40,6 +40,14 @@ export interface MatchConfig {
   humans: HumanSetup[];
 }
 
+/** Things that happened this step, for visual effects to react to. */
+export interface MatchEvent {
+  type: 'kick' | 'tackle' | 'post' | 'goal' | 'save' | 'bounce';
+  x: number;
+  y: number;
+  power: number;
+}
+
 export interface PassOptions {
   dirX?: number;
   dirY?: number;
@@ -87,6 +95,10 @@ export class Match {
   bannerBig = false;
   camX = CX;
   camY = CY;
+  /** The team that scored most recently (for the banner and celebrations). */
+  scorer: Team | null = null;
+  /** Drained by the renderer each frame; capped so headless runs don't grow it forever. */
+  readonly events: MatchEvent[] = [];
   private kickoffFirst: Team;
   private nextKickoff: Team;
   private chasers = new Map<Team, Player | null>();
@@ -114,6 +126,11 @@ export class Match {
     this.kickoffFirst = this.teams[Math.random() < 0.5 ? 0 : 1];
     this.nextKickoff = this.kickoffFirst;
     this.setupKickoff(this.kickoffFirst);
+    this.showBanner(`${cfg.home.name} V ${cfg.away.name}`, 2.5);
+  }
+
+  private emit(type: MatchEvent['type'], x: number, y: number, power = 0): void {
+    if (this.events.length < 64) this.events.push({ type, x, y, power });
   }
 
   other(t: Team): Team {
@@ -654,6 +671,7 @@ export class Match {
     b.atT = h ? AFTERTOUCH : 0;
     p.kickCooldown = 0.3;
     sound.kick(Math.hypot(vx, vy));
+    this.emit('kick', b.x, b.y, Math.hypot(vx, vy));
     if (this.phase === 'restart') {
       this.phase = 'play';
       this.restart = null;
@@ -747,6 +765,7 @@ export class Match {
         b.atHuman = null;
         p.kickCooldown = 0.25;
         sound.tackle();
+        this.emit('tackle', b.x, b.y);
       }
     }
     if (p.stateT <= 0) {
@@ -810,7 +829,10 @@ export class Match {
       }
     }
     const bounce = b.integrate(dt);
-    if (bounce > 90) sound.bounce(bounce);
+    if (bounce > 90) {
+      sound.bounce(bounce);
+      this.emit('bounce', b.x, b.y, bounce);
+    }
     if (this.phase === 'goal') this.keepBallInNet();
     b.x = clamp(b.x, -MARGIN + 4, PITCH_W + MARGIN - 4);
     b.y = clamp(b.y, -MARGIN + 4, PITCH_H + MARGIN - 4);
@@ -818,12 +840,18 @@ export class Match {
 
   private keepBallInNet(): void {
     const b = this.ball;
-    const inTop = b.y < 0;
-    if (!inTop && b.y <= PITCH_H) return;
+    if (!this.scorer) return;
+    // The net holds the ball: it can't bounce back out over the goal line.
+    const inTop = this.scorer.attackGoalY === 0;
     const back = inTop ? -GOAL_DEPTH + 1 : PITCH_H + GOAL_DEPTH - 1;
+    const line = inTop ? -1 : PITCH_H + 1;
     if ((inTop && b.y < back) || (!inTop && b.y > back)) {
       b.y = back;
       b.vy *= -0.15;
+    }
+    if ((inTop && b.y > line) || (!inTop && b.y < line)) {
+      b.y = line;
+      b.vy = 0;
     }
     if (Math.abs(b.x - CX) > GOAL_HALF - 2) {
       b.x = CX + sign(b.x - CX) * (GOAL_HALF - 2);
@@ -940,6 +968,7 @@ export class Match {
       p.holding = true;
       p.aiTimer = rand(0.8, 1.3);
       sound.catchBall();
+      this.emit('save', b.x, b.y, sp);
     } else {
       // Parried
       b.vx = -b.vx * 0.35 + rand(-90, 90);
@@ -950,6 +979,7 @@ export class Match {
       b.atHuman = null;
       p.kickCooldown = 0.4;
       sound.kick(200);
+      this.emit('save', b.x, b.y, sp);
     }
   }
 
@@ -972,6 +1002,7 @@ export class Match {
         b.receiver = null;
         q.aiTimer = rand(0.2, 0.4) * q.team.tuning.reaction;
         sound.tackle();
+        this.emit('tackle', b.x, b.y);
         return;
       }
     }
@@ -995,6 +1026,7 @@ export class Match {
       b.y = lineY - s;
       b.vy = -b.vy * k;
       sound.post();
+      this.emit('post', b.x, lineY, Math.abs(b.vy));
     };
     if (b.z < CROSSBAR && (Math.abs(xAt - left) < 2 || Math.abs(xAt - right) < 2)) {
       bounceBack(0.6);
@@ -1032,6 +1064,8 @@ export class Match {
 
   private goalScored(t: Team): void {
     t.score++;
+    this.scorer = t;
+    this.emit('goal', this.ball.x, this.ball.y, Math.hypot(this.ball.vx, this.ball.vy));
     this.phase = 'goal';
     this.phaseT = 3;
     this.restart = null;

@@ -1,5 +1,6 @@
 import type { App, Scene } from '../app';
 import { sound } from '../core/audio';
+import { music } from '../core/music';
 import { VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import { TitleScene } from './title';
@@ -26,7 +27,9 @@ const TIPS: Array<[string, string]> = [
 ];
 
 export class HowToScene implements Scene {
-  constructor(private app: App) {}
+  constructor(private app: App) {
+    music.play('menu');
+  }
 
   update(): void {
     const m = this.app.input.menu;

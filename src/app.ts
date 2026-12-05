@@ -1,4 +1,5 @@
 import { sound } from './core/audio';
+import { music } from './core/music';
 import type { Input } from './core/input';
 import { TEAMS } from './data/teams';
 import { MatchRenderer } from './game/render';
@@ -18,6 +19,7 @@ export interface Settings {
   halfIdx: number;
   level: number;
   muted: boolean;
+  music: boolean;
   sides: Record<string, Side>;
 }
 
@@ -27,7 +29,7 @@ export const HALF_OPTIONS = [60, 120, 180, 300];
 const STORAGE_KEY = 'pixel-pitch-settings';
 
 function loadSettings(): Settings {
-  const defaults: Settings = { home: 0, away: 1, halfIdx: 1, level: 1, muted: false, sides: { kb1: -1 } };
+  const defaults: Settings = { home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, sides: { kb1: -1 } };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
@@ -45,6 +47,9 @@ export class App {
   readonly settings: Settings;
   readonly renderer = new MatchRenderer();
   t = 0;
+  /** Scene waiting to fade in, and the fade amount (0 = clear, 1 = black). */
+  private next: Scene | null = null;
+  private fade = 0;
 
   constructor(
     readonly g: CanvasRenderingContext2D,
@@ -52,11 +57,13 @@ export class App {
   ) {
     this.settings = loadSettings();
     sound.setMuted(this.settings.muted);
+    music.setEnabled(this.settings.music);
     this.scene = new TitleScene(this);
   }
 
+  /** Switch scenes with a quick fade through black. */
   go(scene: Scene): void {
-    this.scene = scene;
+    this.next = scene;
   }
 
   save(): void {
@@ -73,13 +80,33 @@ export class App {
     this.save();
   }
 
+  toggleMusic(): void {
+    this.settings.music = !this.settings.music;
+    music.setEnabled(this.settings.music);
+    this.save();
+  }
+
   update(dt: number): void {
     this.t += dt;
     if (this.input.keyPressed('KeyM')) this.toggleMute();
+    if (this.next) {
+      // Fading out: hold the old scene still, then swap.
+      this.fade = Math.min(1, this.fade + dt / 0.18);
+      if (this.fade >= 1) {
+        this.scene = this.next;
+        this.next = null;
+      }
+      return;
+    }
+    this.fade = Math.max(0, this.fade - dt / 0.25);
     this.scene.update(dt);
   }
 
   render(dt: number): void {
-    this.scene.render(this.g, dt);
+    this.scene.render(this.g, this.next ? 0 : dt);
+    if (this.fade > 0) {
+      this.g.fillStyle = `rgba(8,10,28,${this.fade})`;
+      this.g.fillRect(0, 0, this.g.canvas.width, this.g.canvas.height);
+    }
   }
 }

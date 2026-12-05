@@ -2,14 +2,17 @@ import {
   BOX_DEPTH, BOX_HALF, CENTER_R, CROSSBAR, CX, CY, GOAL_DEPTH, GOAL_HALF, MARGIN,
   PEN_SPOT, PITCH_H, PITCH_W, SIX_DEPTH, SIX_HALF, VIEW_H, VIEW_W,
 } from '../core/constants';
-import { drawText } from '../core/font';
-import type { Kit } from '../data/teams';
+import { drawText, drawTextOutlined, textWidth } from '../core/font';
+import { Effects } from './effects';
 import type { Ball, Player } from './entities';
 import type { Match } from './match';
+import { drawShadow, drawSprite, facingOf, getSprite, warmSprites, type Pose } from './sprites';
 
-const LINE = '#e9f5e1';
-const GRASS_A = '#4f9e3f';
-const GRASS_B = '#5aab47';
+const LINE = '#eef7e6';
+const GRASS_A: [number, number, number] = [78, 156, 62];
+const GRASS_B: [number, number, number] = [90, 171, 71];
+/** Inside this distance from the pitch it's grass; beyond it, the stands. */
+const STAND = 34;
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -20,7 +23,7 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, g];
 }
 
-/** Small deterministic random generator so the crowd looks the same every time. */
+/** Small deterministic random generator so the stadium looks the same every time. */
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -29,55 +32,60 @@ function seeded(seed: number): () => number {
   };
 }
 
-/** Pre-renders the static pitch, stands and advertising boards once. */
-function buildPitch(): HTMLCanvasElement {
+const rgb = ([r, g, b]: readonly number[], d = 0) => `rgb(${r + d},${g + d},${b + d})`;
+
+/** Grass, markings, boards and empty stands: everything except the crowd. */
+function buildBase(): HTMLCanvasElement {
   const W = PITCH_W + MARGIN * 2;
   const H = PITCH_H + MARGIN * 2;
   const [c, g] = makeCanvas(W, H);
-  const rnd = seeded(7);
+  const rnd = seeded(11);
   g.translate(MARGIN, MARGIN);
 
-  // Stands with a pixel crowd.
-  g.fillStyle = '#20263a';
+  // Stands: concrete terraces with rows of seats and aisles.
+  g.fillStyle = '#232838';
   g.fillRect(-MARGIN, -MARGIN, W, H);
-  const crowd = ['#e04848', '#f0f0f0', '#4878e0', '#f0d048', '#48c070', '#d070d0', '#f09040', '#303030'];
-  for (let y = -MARGIN; y < PITCH_H + MARGIN; y += 3) {
-    for (let x = -MARGIN; x < PITCH_W + MARGIN; x += 3) {
-      const inside = x > -30 && x < PITCH_W + 30 && y > -30 && y < PITCH_H + 30;
-      if (inside || rnd() < 0.25) continue;
-      g.fillStyle = crowd[Math.floor(rnd() * crowd.length)];
-      g.fillRect(x, y, 2, 2);
+  for (let y = -MARGIN; y < PITCH_H + MARGIN; y += 4) {
+    g.fillStyle = '#2b3145';
+    g.fillRect(-MARGIN, y, W, 1);
+  }
+  for (let x = -MARGIN; x < PITCH_W + MARGIN; x += 4) {
+    g.fillStyle = '#2b3145';
+    g.fillRect(x, -MARGIN, 1, MARGIN - STAND);
+    g.fillRect(x, PITCH_H + STAND, 1, MARGIN - STAND);
+  }
+
+  // Grass: mowing stripes one way, a fainter checker the other, plus speckles.
+  const band = 40;
+  for (let y = -STAND; y < PITCH_H + STAND; y += band) {
+    for (let x = -STAND; x < PITCH_W + STAND; x += band) {
+      const stripe = Math.floor((y + STAND) / band) % 2 ? GRASS_A : GRASS_B;
+      const check = Math.floor((x + STAND) / band) % 2 ? 3 : -2;
+      g.fillStyle = rgb(stripe, check);
+      g.fillRect(x, y, Math.min(band, PITCH_W + STAND - x), Math.min(band, PITCH_H + STAND - y));
     }
   }
-
-  // Grass with mowing stripes.
-  const band = 40;
-  for (let y = -30; y < PITCH_H + 30; y += band) {
-    g.fillStyle = Math.floor((y + 30) / band) % 2 ? GRASS_A : GRASS_B;
-    g.fillRect(-30, y, PITCH_W + 60, Math.min(band, PITCH_H + 30 - y));
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.floor(rnd() * (PITCH_W + STAND * 2)) - STAND;
+    const y = Math.floor(rnd() * (PITCH_H + STAND * 2)) - STAND;
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,40,0,0.12)';
+    g.fillRect(x, y, 1, 1);
   }
 
-  // Advertising boards.
-  const ads = [
-    ['PIXEL PITCH', '#d83a3a'], ['PLAY FAIR', '#2a5ad8'], ['HAVE FUN', '#e8a81a'],
-    ['RETRO KICKS', '#2e9e4a'], ['GOAL!', '#7a3ad8'], ['8-BIT FC', '#1a1a1a'],
-  ];
-  const boards = (y: number) => {
-    let i = 0;
-    for (let x = -30; x < PITCH_W + 30; x += 70, i++) {
-      const [txt, col] = ads[i % ads.length];
-      g.fillStyle = col;
-      g.fillRect(x, y, 70, 9);
-      drawText(g, txt, x + 35, y + 2, '#ffffff', 1, 'center', null);
+  // Worn patches where the players stand most: goalmouths and the centre spot.
+  const wear = (cx: number, cy: number, rx: number, ry: number, n: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(rnd());
+      g.fillStyle = rnd() < 0.6 ? 'rgba(140,120,70,0.35)' : 'rgba(110,95,55,0.3)';
+      g.fillRect(Math.round(cx + Math.cos(a) * rx * r), Math.round(cy + Math.sin(a) * ry * r), 1, 1);
     }
   };
-  boards(-30);
-  boards(PITCH_H + 21);
-  for (let y = -30; y < PITCH_H + 30; y += 60) {
-    g.fillStyle = ads[Math.floor(y / 60 + 3) % ads.length][1];
-    g.fillRect(-30, y, 5, 60);
-    g.fillRect(PITCH_W + 25, y, 5, 60);
-  }
+  wear(CX, 10, 40, 14, 500);
+  wear(CX, PITCH_H - 10, 40, 14, 500);
+  wear(CX, PEN_SPOT, 10, 6, 60);
+  wear(CX, PITCH_H - PEN_SPOT, 10, 6, 60);
+  wear(CX, CY, 12, 8, 80);
 
   // Markings.
   g.fillStyle = LINE;
@@ -101,8 +109,7 @@ function buildPitch(): HTMLCanvasElement {
   arc(CX, CY, CENTER_R, () => true);
   g.fillRect(CX - 1, CY - 1, 3, 3);
   for (const top of [true, false]) {
-    const y0 = top ? 0 : PITCH_H - BOX_DEPTH;
-    rect(CX - BOX_HALF, y0, BOX_HALF * 2, BOX_DEPTH);
+    rect(CX - BOX_HALF, top ? 0 : PITCH_H - BOX_DEPTH, BOX_HALF * 2, BOX_DEPTH);
     rect(CX - SIX_HALF, top ? 0 : PITCH_H - SIX_DEPTH, SIX_HALF * 2, SIX_DEPTH);
     const spotY = top ? PEN_SPOT : PITCH_H - PEN_SPOT;
     g.fillRect(CX - 1, spotY - 1, 2, 2);
@@ -110,6 +117,71 @@ function buildPitch(): HTMLCanvasElement {
   }
   for (const [cx, cy] of [[0, 0], [PITCH_W, 0], [0, PITCH_H], [PITCH_W, PITCH_H]]) {
     arc(cx, cy, 6, (x, y) => x >= 0 && x <= PITCH_W && y >= 0 && y <= PITCH_H);
+    // Corner flag: a pole with a little flag on top.
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillRect(cx + 1, cy, 4, 1);
+    g.fillStyle = '#ffffff';
+    g.fillRect(cx, cy - 7, 1, 7);
+    g.fillStyle = '#ffd23a';
+    g.fillRect(cx + 1, cy - 7, 3, 2);
+    g.fillStyle = LINE;
+  }
+
+  // Advertising boards between the grass and the stands.
+  const ads: Array<[string, string, string]> = [
+    ['PIXEL PITCH', '#d83a3a', '#ffffff'], ['PLAY FAIR', '#2a5ad8', '#ffffff'], ['HAVE FUN', '#ffd23a', '#1a1a1a'],
+    ['RETRO KICKS', '#2e9e4a', '#ffffff'], ['GOAL!', '#7a3ad8', '#ffe45a'], ['8-BIT FC', '#1a1a1a', '#5ad7ff'],
+  ];
+  const boards = (y: number, offset: number) => {
+    for (let x = -STAND, i = offset; x < PITCH_W + STAND; x += 70, i++) {
+      const [txt, bg, fg] = ads[i % ads.length];
+      g.fillStyle = bg;
+      g.fillRect(x, y, 70, 9);
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.fillRect(x, y, 70, 1);
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillRect(x, y + 9, 70, 2);
+      drawText(g, txt, x + 35, y + 2, fg, 1, 'center', null);
+    }
+  };
+  boards(-STAND + 2, 0);
+  boards(PITCH_H + STAND - 11, 3);
+  for (let y = -STAND; y < PITCH_H + STAND; y += 60) {
+    const col = ads[Math.floor(y / 60 + 3) % ads.length][1];
+    g.fillStyle = col;
+    g.fillRect(-STAND, y, 5, 60);
+    g.fillRect(PITCH_W + STAND - 5, y, 5, 60);
+  }
+  return c;
+}
+
+const FAN_COLORS = ['#e04848', '#f0f0f0', '#4878e0', '#f0d048', '#48c070', '#d070d0', '#f09040', '#3a3a3a', '#6ec6ff'];
+const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+
+/** The base stadium plus a crowd. In the "cheer" frame half the fans jump up. */
+function buildPitch(base: HTMLCanvasElement, cheer: boolean): HTMLCanvasElement {
+  const [c, g] = makeCanvas(base.width, base.height);
+  g.drawImage(base, 0, 0);
+  g.translate(MARGIN, MARGIN);
+  const rnd = seeded(7);
+  for (let y = -MARGIN + 1; y < PITCH_H + MARGIN - 3; y += 4) {
+    for (let x = -MARGIN + 1; x < PITCH_W + MARGIN - 2; x += 3) {
+      const inside = x > -STAND - 2 && x < PITCH_W + STAND && y > -STAND - 3 && y < PITCH_H + STAND;
+      const aisle = ((x + MARGIN) % 90) < 4;
+      const r1 = rnd();
+      const r2 = rnd();
+      const r3 = rnd();
+      if (inside || aisle || r1 < 0.22) continue;
+      const jump = cheer && r3 < 0.5 ? -1 : 0;
+      g.fillStyle = FAN_COLORS[Math.floor(r2 * FAN_COLORS.length)];
+      g.fillRect(x, y + 1 + jump, 2, 2);
+      g.fillStyle = SKIN[Math.floor(r3 * SKIN.length)];
+      g.fillRect(x, y + jump, 2, 1);
+      if (cheer && jump) {
+        g.fillStyle = SKIN[Math.floor(r3 * SKIN.length)];
+        g.fillRect(x + (r2 < 0.5 ? -1 : 2), y - 1, 1, 1);
+      }
+    }
   }
   return c;
 }
@@ -119,25 +191,31 @@ function buildPitch(): HTMLCanvasElement {
  * height is drawn as an upward offset of CROSSBAR pixels.
  */
 function buildGoal(top: boolean): HTMLCanvasElement {
-  const w = GOAL_HALF * 2 + 4;
-  const h = GOAL_DEPTH + CROSSBAR + 2;
+  const w = GOAL_HALF * 2 + 6;
+  const h = GOAL_DEPTH + CROSSBAR + 3;
   const [c, g] = makeCanvas(w, h);
-  const x0 = 2; // local x of the left post
-  // Local y of the ground goal line.
-  const line = top ? h - 1 : CROSSBAR;
-  // Net mesh fills the whole box: roof, back and sides.
+  const x0 = 3; // local x of the left post
+  const line = top ? h - 2 : CROSSBAR + 1; // local y of the goal line
+  // Net: diagonal mesh, a little denser on the roof.
   for (let y = 0; y < h; y++) {
     for (let x = x0; x <= x0 + GOAL_HALF * 2; x++) {
       if ((x + y) % 3 === 0 || (x - y + 300) % 3 === 0) {
-        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.fillStyle = 'rgba(255,255,255,0.42)';
         g.fillRect(x, y, 1, 1);
       }
     }
   }
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  if (top) g.fillRect(x0, 0, GOAL_HALF * 2 + 1, 1);
-  else g.fillRect(x0, h - 1, GOAL_HALF * 2 + 1, 1);
-  // Front frame: posts rise from the goal line, crossbar on top.
+  // Shade under the net and the back stanchions.
+  g.fillStyle = 'rgba(0,0,0,0.18)';
+  g.fillRect(x0, top ? 0 : line + 1, GOAL_HALF * 2 + 1, GOAL_DEPTH);
+  g.fillStyle = '#c8ccd4';
+  g.fillRect(x0, top ? 0 : h - 1, 1, top ? h - CROSSBAR - 1 : 1);
+  g.fillRect(x0 + GOAL_HALF * 2, top ? 0 : h - 1, 1, top ? h - CROSSBAR - 1 : 1);
+  // Front frame: posts rise from the goal line, crossbar on top, with a dark edge.
+  g.fillStyle = '#5a6070';
+  g.fillRect(x0 - 2, line - CROSSBAR - 1, 4, CROSSBAR + 2);
+  g.fillRect(x0 + GOAL_HALF * 2 - 1, line - CROSSBAR - 1, 4, CROSSBAR + 2);
+  g.fillRect(x0 - 2, line - CROSSBAR - 1, GOAL_HALF * 2 + 5, 4);
   g.fillStyle = '#ffffff';
   g.fillRect(x0 - 1, line - CROSSBAR, 2, CROSSBAR + 1);
   g.fillRect(x0 + GOAL_HALF * 2, line - CROSSBAR, 2, CROSSBAR + 1);
@@ -145,129 +223,61 @@ function buildGoal(top: boolean): HTMLCanvasElement {
   return c;
 }
 
-function drawShirt(g: CanvasRenderingContext2D, kit: Kit, sx: number, sy: number): void {
-  g.fillStyle = kit.shirt;
-  g.fillRect(sx - 2, sy, 5, 4);
-  g.fillStyle = kit.shirt2;
-  switch (kit.pattern) {
-    case 'stripes':
-      g.fillRect(sx - 1, sy, 1, 4);
-      g.fillRect(sx + 1, sy, 1, 4);
-      break;
-    case 'hoops':
-      g.fillRect(sx - 2, sy + 1, 5, 1);
-      g.fillRect(sx - 2, sy + 3, 5, 1);
-      break;
-    case 'halves':
-      g.fillRect(sx + 1, sy, 2, 4);
-      break;
-    case 'sash':
-      for (let i = 0; i < 4; i++) g.fillRect(sx - 2 + i, sy + i, 2, 1);
-      break;
-    default:
-      break;
-  }
-}
-
-/** Draws a ~7x13 pixel player standing with feet at (sx, sy). */
-export function drawPlayerSprite(
-  g: CanvasRenderingContext2D, kit: Kit, skin: string, hair: string,
-  sx: number, sy: number, fy: number, frame: number, keeper = false,
-): void {
-  const k: Kit = keeper ? { ...kit, shirt: kit.gk, shirt2: kit.gk, pattern: 'plain', shorts: '#202020', socks: kit.gk } : kit;
-  g.fillStyle = 'rgba(0,0,0,0.3)';
-  g.fillRect(sx - 3, sy - 1, 7, 2);
-  // Legs (skin above socks), animated when running.
-  const lUp = frame === 1 ? 1 : 0;
-  const rUp = frame === 3 ? 1 : 0;
-  g.fillStyle = skin;
-  g.fillRect(sx - 2, sy - 4 - lUp, 2, 1);
-  g.fillRect(sx + 1, sy - 4 - rUp, 2, 1);
-  g.fillStyle = k.socks;
-  g.fillRect(sx - 2, sy - 3 - lUp, 2, 3);
-  g.fillRect(sx + 1, sy - 3 - rUp, 2, 3);
-  g.fillStyle = k.shorts;
-  g.fillRect(sx - 2, sy - 6, 5, 2);
-  drawShirt(g, k, sx, sy - 10);
-  // Arms swing opposite to legs.
-  const aSwing = frame === 1 ? -1 : frame === 3 ? 1 : 0;
-  g.fillStyle = k.shirt;
-  g.fillRect(sx - 3, sy - 10 + aSwing, 1, 2);
-  g.fillRect(sx + 3, sy - 10 - aSwing, 1, 2);
-  g.fillStyle = skin;
-  g.fillRect(sx - 3, sy - 8 + aSwing, 1, 1);
-  g.fillRect(sx + 3, sy - 8 - aSwing, 1, 1);
-  // Head: facing away from the camera shows only hair.
-  g.fillStyle = fy < -0.3 ? hair : skin;
-  g.fillRect(sx - 1, sy - 13, 3, 3);
-  g.fillStyle = hair;
-  g.fillRect(sx - 1, sy - 13, 3, 1);
-}
-
-/** Sliding, diving or lying player. Drawn along the direction of travel. */
-function drawLying(g: CanvasRenderingContext2D, kit: Kit, p: Player, sx: number, sy: number, keeper: boolean, lift: number): void {
-  const shirt = keeper ? kit.gk : kit.shirt;
-  const shorts = keeper ? '#202020' : kit.shorts;
-  const socks = keeper ? kit.gk : kit.socks;
-  g.fillStyle = 'rgba(0,0,0,0.3)';
-  const horizontal = Math.abs(p.fx) >= Math.abs(p.fy);
-  const y = sy - lift;
-  if (horizontal) {
-    const s = p.fx >= 0 ? 1 : -1;
-    const r = (dx: number, dy: number, w: number, h: number) => g.fillRect(s > 0 ? sx + dx : sx - dx - w + 1, y + dy, w, h);
-    g.fillRect(sx - 6, sy - 1, 13, 2);
-    g.fillStyle = p.hair; r(-7, -4, 2, 3);
-    g.fillStyle = p.skin; r(-5, -4, 1, 3);
-    g.fillStyle = shirt; r(-4, -5, 4, 4);
-    g.fillStyle = shorts; r(0, -4, 2, 3);
-    g.fillStyle = socks; r(2, -3, 4, 1); r(2, -1, 3, 1);
-    g.fillStyle = p.skin; r(keeper ? -8 : 6, -3, 1, 1);
-  } else {
-    const s = p.fy >= 0 ? 1 : -1;
-    const r = (dx: number, dy: number, w: number, h: number) => g.fillRect(sx + dx, s > 0 ? y + dy : y - dy - h + 1, w, h);
-    g.fillRect(sx - 3, sy - 1, 7, 2);
-    g.fillStyle = p.hair; r(-1, -9, 3, 2);
-    g.fillStyle = shirt; r(-2, -7, 5, 4);
-    g.fillStyle = shorts; r(-2, -3, 5, 2);
-    g.fillStyle = socks; r(-2, -1, 2, 4); r(1, -1, 2, 3);
-  }
-}
-
 function drawBall(g: CanvasRenderingContext2D, b: Ball, sx: number, sy: number): void {
   const z = Math.round(b.z);
-  g.fillStyle = 'rgba(0,0,0,0.35)';
-  g.fillRect(sx - 1, sy, 3 + (z > 6 ? 1 : 0), 1);
-  const y = sy - 2 - z;
+  // The shadow shrinks and fades as the ball rises.
+  const sw = z > 12 ? 2 : 3;
+  g.fillStyle = `rgba(0,0,0,${z > 12 ? 0.22 : 0.35})`;
+  g.fillRect(sx - 1, sy, sw, 1);
+  const big = z > 14; // a touch bigger when high in the air, for depth
+  const y = sy - 2 - z - (big ? 1 : 0);
+  const s = big ? 4 : 3;
+  g.fillStyle = '#1a1e28';
+  g.fillRect(sx - 2, y, s + 2, s);
+  g.fillRect(sx - 1, y - 1, s, s + 2);
   g.fillStyle = '#ffffff';
-  g.fillRect(sx - 1, y, 3, 3);
-  g.fillStyle = '#9a9a9a';
+  g.fillRect(sx - 1, y, s, s);
+  g.fillStyle = '#8a8f9a';
   const f = Math.floor(b.spin / 6) % 4;
-  g.fillRect(sx - 1 + (f === 1 || f === 2 ? 2 : 0), y + (f >= 2 ? 2 : 0), 1, 1);
+  g.fillRect(sx - 1 + (f === 1 || f === 2 ? s - 1 : 0), y + (f >= 2 ? s - 1 : 0), 1, 1);
 }
 
 export class MatchRenderer {
-  readonly pitch: HTMLCanvasElement;
+  private base: HTMLCanvasElement;
+  private pitches: [HTMLCanvasElement, HTMLCanvasElement];
   private goalTop: HTMLCanvasElement;
   private goalBottom: HTMLCanvasElement;
+  private effects = new Effects();
+  private current: Match | null = null;
   private t = 0;
 
   constructor() {
-    this.pitch = buildPitch();
+    this.base = buildBase();
+    this.pitches = [buildPitch(this.base, false), buildPitch(this.base, true)];
     this.goalTop = buildGoal(true);
     this.goalBottom = buildGoal(false);
   }
 
   /** Draw the pitch with the camera centred on (cx, cy). Returns the top-left world offset. */
-  drawPitch(g: CanvasRenderingContext2D, cx: number, cy: number): [number, number] {
+  drawPitch(g: CanvasRenderingContext2D, cx: number, cy: number, cheer = false): [number, number] {
     const ox = Math.round(cx - VIEW_W / 2);
     const oy = Math.round(cy - VIEW_H / 2);
-    g.drawImage(this.pitch, ox + MARGIN, oy + MARGIN, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
+    g.drawImage(this.pitches[cheer ? 1 : 0], ox + MARGIN, oy + MARGIN, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
     return [ox, oy];
   }
 
   draw(g: CanvasRenderingContext2D, m: Match, dt: number): void {
+    if (this.current !== m) {
+      // New match: start with fresh effects.
+      this.current = m;
+      this.effects = new Effects();
+      for (const p of m.players) warmSprites(p.team.kit, p.skin, p.hair, p.isGK);
+    }
     this.t += dt;
-    const [ox, oy] = this.drawPitch(g, m.camX, m.camY);
+    this.effects.update(m, dt);
+    const [sx0, sy0] = this.effects.shake();
+    const cheer = m.phase === 'goal' && Math.floor(this.t * 7) % 2 === 0;
+    const [ox, oy] = this.drawPitch(g, m.camX + sx0, m.camY + sy0, cheer);
 
     // Painter's algorithm: sort everything by ground y.
     type Item = { y: number; draw: () => void };
@@ -278,83 +288,130 @@ export class MatchRenderer {
     }
     const b = m.ball;
     items.push({ y: b.y, draw: () => drawBall(g, b, Math.round(b.x - ox), Math.round(b.y - oy)) });
-    items.push({ y: -0.5, draw: () => g.drawImage(this.goalTop, CX - GOAL_HALF - 2 - ox, -GOAL_DEPTH - CROSSBAR - 1 - oy) });
-    items.push({ y: PITCH_H + GOAL_DEPTH + 1, draw: () => g.drawImage(this.goalBottom, CX - GOAL_HALF - 2 - ox, PITCH_H - CROSSBAR - oy) });
+    items.push({ y: -0.5, draw: () => g.drawImage(this.goalTop, CX - GOAL_HALF - 3 - ox, -GOAL_DEPTH - CROSSBAR - 1 - oy) });
+    items.push({ y: PITCH_H + GOAL_DEPTH + 1, draw: () => g.drawImage(this.goalBottom, CX - GOAL_HALF - 3 - ox, PITCH_H - CROSSBAR - 1 - oy) });
     items.sort((a, c) => a.y - c.y);
     for (const it of items) it.draw();
+    this.effects.drawWorld(g, ox, oy);
 
-    // Human markers on top of everything.
-    for (const h of m.humans) {
-      const p = h.player;
-      if (!p) continue;
-      const sx = Math.round(p.x - ox);
-      const sy = Math.round(p.y - oy);
-      g.fillStyle = '#000000';
-      g.fillRect(sx - 3, sy - 21, 7, 1);
-      g.fillStyle = h.color;
-      g.fillRect(sx - 2, sy - 20, 5, 1);
-      g.fillRect(sx - 1, sy - 19, 3, 1);
-      g.fillRect(sx, sy - 18, 1, 1);
-      if (m.humans.length > 1) drawText(g, String(h.num), sx + 4, sy - 23, h.color, 1, 'left');
-      const r = m.restart;
-      if (m.phase === 'restart' && r?.ready && r.taker === p && Math.floor(this.t * 3) % 2 === 0) {
-        drawText(g, 'KICK!', sx, sy - 30, '#ffffff', 1, 'center');
-      }
-      if (h.charging) {
-        const w = Math.round(Math.min(1, h.charge / 0.55) * 9);
-        g.fillStyle = '#000000';
-        g.fillRect(sx - 5, sy - 16, 11, 3);
-        g.fillStyle = w > 6 ? '#ff4040' : w > 3 ? '#ffb020' : '#ffff40';
-        g.fillRect(sx - 4, sy - 15, w, 1);
-      }
-    }
+    this.drawMarkers(g, m, ox, oy);
+    this.effects.drawScreen(g);
     this.drawHud(g, m);
   }
 
   private drawPlayer(g: CanvasRenderingContext2D, m: Match, p: Player, sx: number, sy: number): void {
     const kit = p.team.kit;
-    if (p.state === 'slide' || p.state === 'down' || p.state === 'dive') {
-      drawLying(g, kit, p, sx, sy, p.isGK, p.state === 'dive' ? 4 : 0);
-      return;
+    let pose: Pose = 'run';
+    let frame = 0;
+    let lift = 0;
+    let facing = facingOf(p.fx, p.fy);
+    if (p.state === 'slide' || (p.state === 'down' && !p.isGK)) {
+      pose = 'slide';
+    } else if (p.state === 'dive' || p.state === 'down') {
+      pose = 'dive';
+      facing = p.fx < 0 ? 'left' : 'right';
+      lift = p.state === 'dive' ? 4 : 0;
+    } else if (p.holding && m.ball.owner === p) {
+      pose = 'hold';
+    } else if (m.phase === 'goal' && m.scorer === p.team) {
+      pose = 'cheer';
+      facing = 'front';
+      frame = Math.floor(this.t * 6 + p.index) % 4;
+    } else if (Math.hypot(p.vx, p.vy) > 10) {
+      frame = Math.floor(p.anim * 2) % 4;
     }
-    const moving = Math.hypot(p.vx, p.vy) > 10;
-    const frame = moving ? Math.floor(p.anim * 2) % 4 : 0;
-    drawPlayerSprite(g, kit, p.skin, p.hair, sx, sy, p.fy, frame, p.isGK);
-    if (p.holding && m.ball.owner === p) {
-      // Ball in the keeper's hands is drawn by drawBall; arms up for flair.
-      g.fillStyle = p.skin;
-      g.fillRect(sx - 3, sy - 11, 1, 1);
-      g.fillRect(sx + 3, sy - 11, 1, 1);
+    drawShadow(g, sx, sy, pose === 'slide' || pose === 'dive' ? 11 : 7);
+    drawSprite(g, getSprite(kit, p.skin, p.hair, p.isGK, facing, pose, frame), sx, sy - lift);
+  }
+
+  private drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number): void {
+    for (const h of m.humans) {
+      const p = h.player;
+      if (!p) continue;
+      const sx = Math.round(p.x - ox);
+      const sy = Math.round(p.y - oy);
+      const bob = Math.floor(this.t * 4) % 2;
+      const ty = sy - 22 - bob;
+      g.fillStyle = '#10161e';
+      g.fillRect(sx - 4, ty - 1, 9, 2);
+      g.fillRect(sx - 3, ty + 1, 7, 1);
+      g.fillRect(sx - 2, ty + 2, 5, 1);
+      g.fillRect(sx - 1, ty + 3, 3, 1);
+      g.fillStyle = h.color;
+      g.fillRect(sx - 3, ty, 7, 1);
+      g.fillRect(sx - 2, ty + 1, 5, 1);
+      g.fillRect(sx - 1, ty + 2, 3, 1);
+      if (m.humans.length > 1) drawTextOutlined(g, String(h.num), sx + 5, ty - 3, h.color, '#10161e', 1);
+      const r = m.restart;
+      if (m.phase === 'restart' && r?.ready && r.taker === p && Math.floor(this.t * 3) % 2 === 0) {
+        drawTextOutlined(g, 'KICK!', sx, ty - 9, '#ffffff', '#10161e', 1, 'center');
+      }
+      if (h.charging) {
+        const w = Math.round(Math.min(1, h.charge / 0.55) * 11);
+        g.fillStyle = '#10161e';
+        g.fillRect(sx - 7, sy - 18, 15, 4);
+        g.fillStyle = '#3a4058';
+        g.fillRect(sx - 6, sy - 17, 13, 2);
+        g.fillStyle = w > 8 ? '#ff4040' : w > 4 ? '#ffb020' : '#ffff40';
+        g.fillRect(sx - 6, sy - 17, w + 2, 2);
+      }
     }
   }
 
   private drawHud(g: CanvasRenderingContext2D, m: Match): void {
     const [home, away] = m.teams;
-    // Scoreboard
-    g.fillStyle = 'rgba(0,0,0,0.6)';
-    g.fillRect(3, 3, 79, 11);
+    // Scoreboard: team colour tabs either side of the score.
+    const text = `${home.data.short} ${home.score}-${away.score} ${away.data.short}`;
+    const w = textWidth(text) + 22;
+    g.fillStyle = '#10141f';
+    g.fillRect(3, 3, w, 13);
+    g.fillStyle = '#2c3350';
+    g.fillRect(4, 4, w - 2, 1);
     g.fillStyle = home.kit.shirt;
-    g.fillRect(5, 5, 3, 7);
+    g.fillRect(5, 6, 4, 8);
+    g.fillStyle = home.kit.shirt2;
+    g.fillRect(5, 13, 4, 1);
     g.fillStyle = away.kit.shirt;
-    g.fillRect(77, 5, 3, 7);
-    drawText(g, `${home.data.short} ${home.score}-${away.score} ${away.data.short}`, 43, 6, '#ffffff', 1, 'center');
-    // Clock
-    g.fillStyle = 'rgba(0,0,0,0.6)';
-    g.fillRect(VIEW_W - 26, 3, 23, 11);
-    drawText(g, `${m.minute()}'`, VIEW_W - 6, 6, '#ffffff', 1, 'right');
+    g.fillRect(w - 5, 6, 4, 8);
+    g.fillStyle = away.kit.shirt2;
+    g.fillRect(w - 5, 13, 4, 1);
+    drawText(g, text, 3 + w / 2, 7, '#ffffff', 1, 'center');
+
+    // Clock with the half shown underneath.
+    const clock = `${m.minute()}'`;
+    const cw = Math.max(textWidth(clock), textWidth('2ND')) + 8;
+    g.fillStyle = '#10141f';
+    g.fillRect(VIEW_W - cw - 3, 3, cw, 19);
+    g.fillStyle = '#2c3350';
+    g.fillRect(VIEW_W - cw - 2, 4, cw - 2, 1);
+    drawText(g, clock, VIEW_W - 7, 7, '#ffe45a', 1, 'right');
+    drawText(g, m.half === 1 ? '1ST' : '2ND', VIEW_W - 7, 14, '#8a92aa', 1, 'right', null);
 
     this.drawRadar(g, m);
+    this.drawBanner(g, m);
+  }
 
-    if (m.bannerT > 0 && m.banner) {
-      if (m.bannerBig) {
-        const flash = Math.floor(this.t * 8) % 2 ? '#ffe45a' : '#ffffff';
-        drawText(g, m.banner, VIEW_W / 2, 70, flash, 5, 'center');
-      } else {
-        g.fillStyle = 'rgba(0,0,0,0.55)';
-        g.fillRect(VIEW_W / 2 - 60, 24, 120, 16);
-        drawText(g, m.banner, VIEW_W / 2, 29, '#ffffff', 1, 'center');
+  private drawBanner(g: CanvasRenderingContext2D, m: Match): void {
+    if (m.bannerT <= 0 || !m.banner) return;
+    if (m.bannerBig) {
+      // Drops in from above with a bounce, then flashes.
+      const age = 3 - m.bannerT;
+      const drop = age < 0.45 ? Math.round(-80 * Math.pow(1 - age / 0.45, 2) * Math.abs(Math.cos(age * 9))) : 0;
+      const flash = Math.floor(this.t * 8) % 2 ? '#ffe45a' : '#ffffff';
+      drawTextOutlined(g, m.banner, VIEW_W / 2, 62 + drop, flash, '#10161e', 6, 'center', '#c0392b');
+      if (m.scorer && age > 0.4) {
+        drawTextOutlined(g, m.scorer.data.name, VIEW_W / 2, 104, '#ffffff', '#10161e', 1, 'center');
       }
+      return;
     }
+    const w = textWidth(m.banner) + 24;
+    const x = Math.round(VIEW_W / 2 - w / 2);
+    g.fillStyle = 'rgba(16,20,31,0.85)';
+    g.fillRect(x, 26, w, 15);
+    g.fillStyle = '#ffe45a';
+    g.fillRect(x, 26, w, 1);
+    g.fillRect(x, 40, w, 1);
+    drawText(g, m.banner, VIEW_W / 2, 31, '#ffffff', 1, 'center');
   }
 
   private drawRadar(g: CanvasRenderingContext2D, m: Match): void {
@@ -364,12 +421,17 @@ export class MatchRenderer {
     const y0 = VIEW_H - h - 4;
     const sx = w / PITCH_W;
     const sy = h / PITCH_H;
-    g.fillStyle = 'rgba(0,40,0,0.55)';
+    g.fillStyle = '#10141f';
+    g.fillRect(x0 - 1, y0 - 1, w + 2, h + 2);
+    g.fillStyle = 'rgba(40,90,40,0.85)';
     g.fillRect(x0, y0, w, h);
     g.fillStyle = 'rgba(255,255,255,0.35)';
     g.fillRect(x0, y0 + h / 2, w, 1);
-    g.fillRect(x0 + w / 2 - 3, y0, 7, 1);
-    g.fillRect(x0 + w / 2 - 3, y0 + h - 1, 7, 1);
+    g.fillRect(x0 + w / 2 - 5, y0, 11, 4);
+    g.fillRect(x0 + w / 2 - 5, y0 + h - 4, 11, 4);
+    g.fillStyle = 'rgba(40,90,40,0.85)';
+    g.fillRect(x0 + w / 2 - 4, y0, 9, 3);
+    g.fillRect(x0 + w / 2 - 4, y0 + h - 3, 9, 3);
     for (const p of m.players) {
       g.fillStyle = p.human ? p.human.color : p.team.kit.shirt;
       const s = p.human ? 2 : 1;

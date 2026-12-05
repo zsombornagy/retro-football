@@ -1,5 +1,6 @@
 import type { App, Scene } from '../app';
 import { sound } from '../core/audio';
+import { music } from '../core/music';
 import { VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import type { Match, MatchConfig } from '../game/match';
@@ -20,6 +21,7 @@ export class ResultScene implements Scene {
     private match: Match,
   ) {
     sound.crowd(0.03);
+    music.play('fulltime');
   }
 
   update(dt: number): void {
