@@ -1,0 +1,19 @@
+{
+  "name": "pixel-pitch",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A retro top-down arcade football game for the browser, with local multiplayer for up to 4 players.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
