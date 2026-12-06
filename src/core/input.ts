@@ -90,6 +90,13 @@ interface RawState {
   start: boolean;
 }
 
+/** The names of a device's two buttons, as printed in on-screen hints. */
+export function buttonNames(d: Device): { kick: string; other: string } {
+  if (d.id === 'kb1') return { kick: 'SPACE', other: 'SHIFT' };
+  if (d.id === 'kb2') return { kick: 'ENTER', other: 'R-SHIFT' };
+  return { kick: 'A', other: 'B' };
+}
+
 export function makeDevice(id: string, name: string, kind: Device['kind']): Device {
   return {
     id, name, kind, x: 0, y: 0, a: false, b: false, start: false,

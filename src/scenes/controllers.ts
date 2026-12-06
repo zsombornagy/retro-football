@@ -1,18 +1,16 @@
-import { HALF_OPTIONS, type App, type Scene, type Side } from '../app';
+import type { App, Scene, Side } from '../app';
 import { sound } from '../core/audio';
-import { music } from '../core/music';
 import { HUMAN_COLORS, VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
-import type { Device } from '../core/input';
-import { TEAMS, awayKit, homeKit } from '../data/teams';
-import type { HumanSetup } from '../game/match';
-import { MatchScene } from './match';
-import { SetupScene } from './setup';
-import { GREY, YELLOW, drawBackdrop, drawKit } from './ui';
+import { buttonNames, type Device } from '../core/input';
+import { music } from '../core/music';
+import { TeamSelectScene } from './teamselect';
+import { TitleScene } from './title';
+import { GREY, YELLOW, drawBackdrop } from './ui';
 
 const COL_X: Record<Side, number> = { [-1]: 60, 0: 160, 1: 260 };
 
-/** Every keyboard set and gamepad picks a side: home, away, or sitting out. */
+/** Step one: every keyboard set and gamepad picks a side: home, away, or sitting out. */
 export class ControllersScene implements Scene {
   constructor(private app: App) {
     music.play('menu');
@@ -38,62 +36,52 @@ export class ControllersScene implements Scene {
     }
     if (app.input.menu.back) {
       app.save();
-      app.go(new SetupScene(app));
+      app.go(new TitleScene(app));
       return;
     }
     if (app.input.list().some((d) => d.aPressed)) {
       sound.select();
       app.save();
-      const s = app.settings;
-      const humans: HumanSetup[] = this.playing().map((device) => ({ device, side: this.side(device) < 0 ? 0 : 1 }));
-      app.go(new MatchScene(app, { home: TEAMS[s.home], away: TEAMS[s.away], halfSeconds: HALF_OPTIONS[s.halfIdx], level: s.level, humans }));
+      app.go(new TeamSelectScene(app));
     }
   }
 
   render(g: CanvasRenderingContext2D): void {
     const app = this.app;
-    const s = app.settings;
     drawBackdrop(g, app);
     drawText(g, "WHO'S PLAYING?", VIEW_W / 2, 10, YELLOW, 2, 'center');
-
-    const home = TEAMS[s.home];
-    const away = TEAMS[s.away];
-    const hk = homeKit(home);
-    drawKit(g, hk, COL_X[-1], 52, 2, Math.floor(app.t * 6) % 4);
-    drawKit(g, awayKit(away, hk), COL_X[1], 52, 2, Math.floor(app.t * 6 + 2) % 4);
-    drawText(g, 'HOME', COL_X[-1], 58, GREY, 1, 'center');
-    drawText(g, home.short, COL_X[-1], 66, '#ffffff', 2, 'center');
-    drawText(g, 'NOT PLAYING', COL_X[0], 58, GREY, 1, 'center');
-    drawText(g, 'AWAY', COL_X[1], 58, GREY, 1, 'center');
-    drawText(g, away.short, COL_X[1], 66, '#ffffff', 2, 'center');
+    drawText(g, 'HOME', COL_X[-1], 36, YELLOW, 1, 'center');
+    drawText(g, 'NOT PLAYING', COL_X[0], 36, GREY, 1, 'center');
+    drawText(g, 'AWAY', COL_X[1], 36, YELLOW, 1, 'center');
 
     const devices = app.input.list();
     const playing = this.playing();
     devices.forEach((d, i) => {
       const side = this.side(d);
       const x = COL_X[side];
-      const y = 86 + i * 16;
+      const y = 52 + i * 21;
       const idx = playing.indexOf(d);
       const color = idx >= 0 ? HUMAN_COLORS[idx % HUMAN_COLORS.length] : '#5a6075';
       g.fillStyle = 'rgba(0,0,0,0.5)';
-      g.fillRect(x - 40, y - 4, 80, 13);
+      g.fillRect(x - 44, y - 4, 88, 19);
       g.fillStyle = color;
-      g.fillRect(x - 40, y - 4, 2, 13);
-      g.fillRect(x + 38, y - 4, 2, 13);
+      g.fillRect(x - 44, y - 4, 2, 19);
+      g.fillRect(x + 42, y - 4, 2, 19);
       const label = idx >= 0 ? `P${idx + 1} ${d.name}` : d.name;
       drawText(g, label, x, y, idx >= 0 ? color : '#ffffff', 1, 'center');
-      if (side > -1) drawText(g, '<', x - 48, y, GREY);
-      if (side < 1) drawText(g, '>', x + 45, y, GREY);
+      drawText(g, `KICK: ${buttonNames(d).kick}`, x, y + 7, GREY, 1, 'center', null);
+      if (side > -1) drawText(g, '<', x - 52, y + 3, GREY);
+      if (side < 1) drawText(g, '>', x + 49, y + 3, GREY);
     });
 
     for (const sd of [-1, 1] as const) {
-      if (!playing.some((d) => this.side(d) === sd)) drawText(g, 'CPU', COL_X[sd], 86 + devices.length * 16, GREY, 1, 'center');
+      if (!playing.some((d) => this.side(d) === sd)) drawText(g, 'CPU', COL_X[sd], 52 + devices.length * 21, GREY, 1, 'center');
     }
 
     const pads = devices.filter((d) => d.kind === 'gamepad').length;
     const hint = pads ? `${pads} CONTROLLER${pads > 1 ? 'S' : ''} FOUND` : 'CONTROLLER? PLUG IT IN AND PRESS A BUTTON';
-    drawText(g, hint, VIEW_W / 2, 176, GREY, 1, 'center');
-    drawText(g, 'LEFT/RIGHT: PICK A SIDE', VIEW_W / 2, 188, '#ffffff', 1, 'center');
-    drawText(g, 'KICK: START MATCH    ESC / B: BACK', VIEW_W / 2, 198, '#ffffff', 1, 'center');
+    drawText(g, hint, VIEW_W / 2, 192, GREY, 1, 'center');
+    drawText(g, 'EVERYONE: LEFT/RIGHT TO PICK A SIDE', VIEW_W / 2, 204, '#ffffff', 1, 'center');
+    drawText(g, 'KICK: NEXT (PICK TEAMS)    ESC / B: BACK', VIEW_W / 2, 214, '#ffffff', 1, 'center');
   }
 }

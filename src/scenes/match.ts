@@ -6,7 +6,8 @@ import { drawText } from '../core/font';
 import { dist } from '../core/math';
 import { Match, type MatchConfig } from '../game/match';
 import { ResultScene } from './result';
-import { SetupScene } from './setup';
+import { commentary } from '../core/commentary';
+import { TitleScene } from './title';
 import { YELLOW, drawMenu } from './ui';
 
 const PAUSE_ITEMS = ['CONTINUE', 'RESTART MATCH', 'QUIT MATCH'];
@@ -23,6 +24,10 @@ export class MatchScene implements Scene {
     this.match = new Match(cfg);
     sound.crowd(0.06);
     music.play(null);
+    app.renderer.hints = app.settings.hints;
+    commentary.stop();
+    commentary.welcome(this.match);
+    this.match.onEvent = (e) => commentary.event(this.match, e);
   }
 
   update(dt: number): void {
@@ -37,14 +42,20 @@ export class MatchScene implements Scene {
       else if (menu.confirm) {
         sound.select();
         if (this.sel === 0) this.paused = false;
-        else if (this.sel === 1) app.go(new MatchScene(app, this.cfg));
-        else app.go(new SetupScene(app));
+        else if (this.sel === 1) {
+          commentary.stop();
+          app.go(new MatchScene(app, this.cfg));
+        } else {
+          commentary.stop();
+          app.go(new TitleScene(app));
+        }
       }
       return;
     }
     if (menu.pause) {
       this.paused = true;
       this.sel = 0;
+      commentary.stop();
       sound.crowd(0.02);
       return;
     }

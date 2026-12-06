@@ -3,8 +3,10 @@ import {
   PEN_SPOT, PITCH_H, PITCH_W, SIX_DEPTH, SIX_HALF, VIEW_H, VIEW_W,
 } from '../core/constants';
 import { drawText, drawTextOutlined, textWidth } from '../core/font';
+import { buttonNames } from '../core/input';
+import { SPONSORS } from '../data/sponsors';
 import { Effects } from './effects';
-import type { Ball, Player } from './entities';
+import type { Ball, Human, Player } from './entities';
 import type { Match } from './match';
 import { drawShadow, drawSprite, facingOf, getSprite, warmSprites, type Pose } from './sprites';
 
@@ -127,11 +129,8 @@ function buildBase(): HTMLCanvasElement {
     g.fillStyle = LINE;
   }
 
-  // Advertising boards between the grass and the stands.
-  const ads: Array<[string, string, string]> = [
-    ['PIXEL PITCH', '#d83a3a', '#ffffff'], ['PLAY FAIR', '#2a5ad8', '#ffffff'], ['HAVE FUN', '#ffd23a', '#1a1a1a'],
-    ['RETRO KICKS', '#2e9e4a', '#ffffff'], ['GOAL!', '#7a3ad8', '#ffe45a'], ['8-BIT FC', '#1a1a1a', '#5ad7ff'],
-  ];
+  // Advertising boards between the grass and the stands, sold to made-up sponsors.
+  const ads: Array<[string, string, string]> = SPONSORS.map((s) => [s.name, s.bg, s.fg]);
   const boards = (y: number, offset: number) => {
     for (let x = -STAND, i = offset; x < PITCH_W + STAND; x += 70, i++) {
       const [txt, bg, fg] = ads[i % ads.length];
@@ -250,6 +249,8 @@ export class MatchRenderer {
   private effects = new Effects();
   private current: Match | null = null;
   private t = 0;
+  /** Show button reminders at the bottom of the screen. */
+  hints = true;
 
   constructor() {
     this.base = buildBase();
@@ -325,6 +326,12 @@ export class MatchRenderer {
   }
 
   private drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number): void {
+    // A teammate called over for a short set piece waves for the ball.
+    const called = m.phase === 'restart' ? m.restart?.called : null;
+    if (called) {
+      const bob = Math.floor(this.t * 5) % 2;
+      drawTextOutlined(g, 'HERE!', Math.round(called.x - ox), Math.round(called.y - oy) - 28 - bob, '#ffe45a', '#10161e', 1, 'center');
+    }
     for (const h of m.humans) {
       const p = h.player;
       if (!p) continue;
@@ -389,6 +396,44 @@ export class MatchRenderer {
 
     this.drawRadar(g, m);
     this.drawBanner(g, m);
+    if (this.hints) this.drawHints(g, m);
+  }
+
+  /** What each person's buttons do right now, named after their own keys or pad. */
+  private hintFor(m: Match, h: Human): string {
+    const p = h.player;
+    if (!p) return '';
+    const { kick, other } = buttonNames(h.device);
+    const r = m.restart;
+    if (m.phase === 'restart' && r?.taker === p && r.ready) {
+      if (r.type === 'kickoff') return `TAP ${kick}: PASS TO START`;
+      if (r.type === 'throwin') return `TAP ${kick}: SHORT THROW  HOLD: LONG  ${other}: CALL A MATE`;
+      if (r.type === 'corner') return `TAP ${kick}: SHORT PASS  HOLD: CROSS  ${other}: CALL A MATE`;
+      return '';
+    }
+    if (m.phase !== 'play') return '';
+    if (m.ball.owner === p) return `TAP ${kick}: PASS  HOLD ${kick}: SHOOT  ${other}: HIGH BALL`;
+    if (m.ball.receiver === p && !m.ball.owner) return 'BALL COMING TO YOU!';
+    return `${kick}: SLIDE TACKLE  ${other}: CHANGE PLAYER`;
+  }
+
+  private drawHints(g: CanvasRenderingContext2D, m: Match): void {
+    let y = VIEW_H - 10;
+    const many = m.humans.length > 1;
+    for (let i = m.humans.length - 1; i >= 0; i--) {
+      const h = m.humans[i];
+      const text = this.hintFor(m, h);
+      if (!text) continue;
+      const tag = many ? `P${h.num} ` : '';
+      const w = textWidth(tag + text) + 6;
+      g.fillStyle = 'rgba(16,20,31,0.78)';
+      g.fillRect(3, y - 2, w, 9);
+      g.fillStyle = h.color;
+      g.fillRect(3, y - 2, 1, 9);
+      if (tag) drawText(g, tag, 6, y, h.color, 1, 'left', null);
+      drawText(g, text, 6 + textWidth(tag), y, '#ffffff', 1, 'left', null);
+      y -= 10;
+    }
   }
 
   private drawBanner(g: CanvasRenderingContext2D, m: Match): void {
@@ -412,6 +457,14 @@ export class MatchRenderer {
     g.fillRect(x, 26, w, 1);
     g.fillRect(x, 40, w, 1);
     drawText(g, m.banner, VIEW_W / 2, 31, '#ffffff', 1, 'center');
+    if (m.phase === 'interval') {
+      const s = m.sponsor;
+      const line = `BROUGHT TO YOU BY ${s.name}`;
+      const sw = textWidth(line) + 12;
+      g.fillStyle = s.bg;
+      g.fillRect(Math.round(VIEW_W / 2 - sw / 2), 44, sw, 11);
+      drawText(g, line, VIEW_W / 2, 47, s.fg, 1, 'center', null);
+    }
   }
 
   private drawRadar(g: CanvasRenderingContext2D, m: Match): void {

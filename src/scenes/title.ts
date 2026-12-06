@@ -5,7 +5,8 @@ import { drawText, drawTextOutlined } from '../core/font';
 import { music } from '../core/music';
 import { TEAMS, homeKit } from '../data/teams';
 import { HowToScene } from './howto';
-import { SetupScene } from './setup';
+import { ControllersScene } from './controllers';
+import { OptionsScene } from './options';
 import { GREY, YELLOW, drawBackdrop, drawKit, drawMenu } from './ui';
 
 /** A big spinning pixel football, drawn pixel by pixel. */
@@ -39,8 +40,7 @@ export class TitleScene implements Scene {
   }
 
   private items(): string[] {
-    const s = this.app.settings;
-    return ['PLAY', 'HOW TO PLAY', `MUSIC: ${s.music ? 'ON' : 'OFF'}`, `SOUND: ${s.muted ? 'OFF' : 'ON'}`];
+    return ['PLAY', 'HOW TO PLAY', 'OPTIONS'];
   }
 
   update(): void {
@@ -51,10 +51,9 @@ export class TitleScene implements Scene {
     if (m.up || m.down) sound.blip();
     if (m.confirm) {
       sound.select();
-      if (this.sel === 0) this.app.go(new SetupScene(this.app));
+      if (this.sel === 0) this.app.go(new ControllersScene(this.app));
       else if (this.sel === 1) this.app.go(new HowToScene(this.app));
-      else if (this.sel === 2) this.app.toggleMusic();
-      else this.app.toggleMute();
+      else this.app.go(new OptionsScene(this.app));
     }
   }
 
@@ -83,7 +82,7 @@ export class TitleScene implements Scene {
       drawKit(g, homeKit(TEAMS[i]), x, VIEW_H - 12, 1, Math.floor(t * 8 + i) % 4);
     }
 
-    drawMenu(g, app, this.items(), this.sel, 122, 13);
+    drawMenu(g, app, this.items(), this.sel, 124, 15);
     drawText(g, 'KICK = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'M = MUTE    F11 = FULL SCREEN', VIEW_W / 2, 196, GREY, 1, 'center');
   }

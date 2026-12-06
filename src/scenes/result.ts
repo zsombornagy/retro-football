@@ -5,7 +5,7 @@ import { VIEW_W } from '../core/constants';
 import { drawText } from '../core/font';
 import type { Match, MatchConfig } from '../game/match';
 import { MatchScene } from './match';
-import { SetupScene } from './setup';
+import { TeamSelectScene } from './teamselect';
 import { TitleScene } from './title';
 import { GREY, YELLOW, drawBackdrop, drawKit, drawMenu } from './ui';
 
@@ -34,7 +34,7 @@ export class ResultScene implements Scene {
     if (m.confirm) {
       sound.select();
       if (this.sel === 0) this.app.go(new MatchScene(this.app, this.cfg));
-      else if (this.sel === 1) this.app.go(new SetupScene(this.app));
+      else if (this.sel === 1) this.app.go(new TeamSelectScene(this.app));
       else this.app.go(new TitleScene(this.app));
     }
   }
@@ -52,6 +52,7 @@ export class ResultScene implements Scene {
     const verdict =
       home.score === away.score ? "IT'S A DRAW!" : `${(home.score > away.score ? home : away).data.name} WIN!`;
     drawText(g, verdict, VIEW_W / 2, 112, YELLOW, 1, 'center');
+    drawText(g, `MATCH SPONSOR: ${this.match.sponsor.name}`, VIEW_W / 2, 124, GREY, 1, 'center');
     if (this.wait <= 0) drawMenu(g, app, ITEMS, this.sel, 140, 14);
     else drawText(g, '...', VIEW_W / 2, 140, GREY, 1, 'center');
   }

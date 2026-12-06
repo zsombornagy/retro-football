@@ -9,21 +9,24 @@ import { GREY, YELLOW, drawBackdrop } from './ui';
 const TABLE: string[][] = [
   ['', 'KEYS WASD', 'KEYS ARROWS', 'GAMEPAD'],
   ['MOVE', 'W A S D', 'ARROWS', 'STICK/D-PAD'],
-  ['KICK', 'SPACE / F', 'ENTER / L', 'A'],
-  ['SWITCH/LOB', 'SHIFT / G', 'R-SHIFT / K', 'B'],
+  ['KICK', 'SPACE', 'ENTER', 'A'],
+  ['SWITCH', 'SHIFT', 'R-SHIFT', 'B'],
   ['PAUSE', 'ESC', 'ESC', 'START'],
 ];
 
 const TIPS: Array<[string, string]> = [
   ['WITH THE BALL', ''],
-  ['', 'TAP KICK: PASS TO THE TEAMMATE YOU FACE'],
+  ['', 'TAP KICK: PASS TO THE TEAMMATE YOU ARE FACING'],
   ['', 'HOLD KICK: SHOOT. HOLD LONGER TO HIT IT HARDER'],
-  ['', 'SWITCH/LOB: CHIP IT, OR CROSS FROM THE WING'],
-  ['AFTERTOUCH', ''],
-  ['', 'RIGHT AFTER A KICK, STEER SIDEWAYS TO BEND IT.'],
-  ['', 'PULL BACK TO LIFT IT, PUSH FORWARD TO KEEP IT LOW'],
+  ['', 'SWITCH: HIGH BALL, OR A CROSS FROM THE WING'],
   ['WITHOUT THE BALL', ''],
-  ['', 'KICK: SLIDING TACKLE   SWITCH: NEAREST PLAYER'],
+  ['', 'RUN INTO THE BALL TO TAKE IT'],
+  ['', 'KICK: SLIDE TACKLE   SWITCH: CHANGE PLAYER'],
+  ['THROW-INS AND CORNERS', ''],
+  ['', 'TAP KICK: SHORT   HOLD KICK: LONG OR CROSS'],
+  ['', 'SWITCH: CALL A TEAMMATE OVER FOR A SHORT ONE'],
+  ['PRO TIP: AFTERTOUCH', ''],
+  ['', 'JUST AFTER A KICK, STEER SIDEWAYS TO BEND IT'],
 ];
 
 export class HowToScene implements Scene {
@@ -47,10 +50,11 @@ export class HowToScene implements Scene {
       row.forEach((cell, c) => drawText(g, cell, cols[c], 34 + r * 10, r === 0 || c === 0 ? YELLOW : '#ffffff'));
     });
     TIPS.forEach(([head, text], i) => {
-      const y = 96 + i * 10;
+      const y = 92 + i * 9;
       if (head) drawText(g, head, 12, y, YELLOW);
       else drawText(g, text, 20, y, '#ffffff');
     });
-    drawText(g, 'PRESS KICK TO GO BACK', VIEW_W / 2, 196, GREY, 1, 'center');
+    drawText(g, 'DURING A MATCH, THE BOTTOM OF THE SCREEN SHOWS YOUR BUTTONS', VIEW_W / 2, 206, GREY, 1, 'center');
+    drawText(g, 'PRESS KICK TO GO BACK', VIEW_W / 2, 220, '#ffffff', 1, 'center');
   }
 }

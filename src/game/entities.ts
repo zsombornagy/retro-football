@@ -132,7 +132,17 @@ export class Ball {
   /** Aftertouch: the human who may still bend the ball, and for how long. */
   atHuman: Human | null = null;
   atT = 0;
+  /** Chipped or crossed: nobody can trap it until it has come down. */
+  lofted = false;
   spin = 0;
+
+  /** Where the ball will next touch the ground (its current spot if it is rolling). */
+  landing(): [number, number] {
+    if (this.z <= 0 && this.vz <= 0) return [this.x, this.y];
+    const T = (this.vz + Math.sqrt(this.vz * this.vz + 2 * GRAVITY * Math.max(0, this.z))) / GRAVITY;
+    const f = (1 - Math.exp(-AIR_K * T)) / AIR_K;
+    return [this.x + this.vx * f, this.y + this.vy * f];
+  }
 
   place(x: number, y: number): void {
     this.x = x;
@@ -143,6 +153,7 @@ export class Ball {
     this.receiver = null;
     this.atHuman = null;
     this.atT = 0;
+    this.lofted = false;
   }
 
   /** Free flight / rolling. Returns the impact speed if the ball bounced this step. */

@@ -1,4 +1,5 @@
 import { sound } from './core/audio';
+import { commentary } from './core/commentary';
 import { music } from './core/music';
 import type { Input } from './core/input';
 import { TEAMS } from './data/teams';
@@ -20,6 +21,10 @@ export interface Settings {
   level: number;
   muted: boolean;
   music: boolean;
+  /** Button reminders at the bottom of the screen during a match. */
+  hints: boolean;
+  /** Spoken commentary (where the browser can speak). */
+  commentary: boolean;
   sides: Record<string, Side>;
 }
 
@@ -29,7 +34,7 @@ export const HALF_OPTIONS = [60, 120, 180, 300];
 const STORAGE_KEY = 'pixel-pitch-settings';
 
 function loadSettings(): Settings {
-  const defaults: Settings = { home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, sides: { kb1: -1 } };
+  const defaults: Settings = { home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, hints: true, commentary: true, sides: { kb1: -1 } };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
@@ -58,6 +63,8 @@ export class App {
     this.settings = loadSettings();
     sound.setMuted(this.settings.muted);
     music.setEnabled(this.settings.music);
+    commentary.setMuted(this.settings.muted);
+    commentary.setEnabled(this.settings.commentary);
     this.scene = new TitleScene(this);
   }
 
@@ -77,6 +84,7 @@ export class App {
   toggleMute(): void {
     this.settings.muted = !this.settings.muted;
     sound.setMuted(this.settings.muted);
+    commentary.setMuted(this.settings.muted);
     this.save();
   }
 

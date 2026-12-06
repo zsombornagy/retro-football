@@ -58,8 +58,14 @@ function formationTarget(m: Match, p: Player): [number, number] {
 function chase(m: Match, p: Player, dt: number): void {
   const b = m.ball;
   const d = dist(p.x, p.y, b.x, b.y);
-  const t = Math.min(d / m.speedOf(p), 1) * 0.8;
-  m.runTo(p, b.x + b.vx * t, b.y + b.vy * t, 1);
+  if (!b.owner && (b.lofted || b.z > 4)) {
+    // Wait where the ball comes down.
+    const [lx, ly] = b.landing();
+    m.runTo(p, lx, ly, 1);
+  } else {
+    const t = Math.min(d / m.speedOf(p), 1) * 0.8;
+    m.runTo(p, b.x + b.vx * t, b.y + b.vy * t, 1);
+  }
   const o = b.owner;
   if (o && o.team !== p.team && !o.holding && d < 16 && d > 5 && Math.random() < p.team.tuning.slideRate * dt) {
     [p.fx, p.fy] = norm(b.x - p.x, b.y - p.y);
@@ -142,6 +148,13 @@ function shoot(m: Match, p: Player, dGoal: number): void {
 function restartPosition(m: Match, p: Player): void {
   const r = m.restart;
   if (!r || r.type === 'kickoff') return;
+  if (r.called === p) {
+    // Called over by the taker: come short and face the ball.
+    const [sx, sy] = m.shortSpot(r);
+    m.runTo(p, sx, sy, 1);
+    faceBallWhenIdle(m, p);
+    return;
+  }
   if (r.type === 'corner') {
     const att = r.team;
     const gy = att.attackGoalY;
@@ -210,12 +223,14 @@ function keeper(m: Match, p: Player, dt: number): void {
     }
   }
 
-  // Rush out for loose balls or attackers in the box.
+  // Rush out for loose balls in the box, and close down anyone dribbling towards goal.
   if (m.phase === 'play' && (!b.owner || b.owner.team !== t) && m.inOwnBox(t, b.x, b.y)) {
     const closest = m.nearest(m.players, b.x, b.y);
-    if (closest === p || dist(p.x, p.y, b.x, b.y) < 40) {
-      tx = b.x;
-      ty = b.y;
+    const attackerClose = !!b.owner && dist(b.x, b.y, CX, gy) < 150;
+    if (attackerClose || closest === p || dist(p.x, p.y, b.x, b.y) < 40) {
+      // Head for where the ball is going, not where it is.
+      tx = b.x + b.vx * 0.3;
+      ty = b.y + b.vy * 0.3;
     }
   }
   m.runTo(p, tx, ty, 1);
@@ -244,7 +259,7 @@ export function aiRestartKick(m: Match, r: Restart): void {
       m.throwIn(p, Math.random() < 0.25);
       break;
     case 'corner':
-      m.lobTo(p, CX + rand(-40, 40), t.attackGoalY - t.dir * rand(25, 65));
+      m.cornerCross(p, rand(0, 1));
       break;
     case 'goalkick':
       distribute(m, p);

@@ -22,7 +22,7 @@ export const CENTER_R = 64;
 
 // Physics
 export const GRAVITY = 600;
-export const ROLL_K = 1.1; // exponential rolling friction on the ground
+export const ROLL_K = 0.95; // exponential rolling friction on the ground
 export const AIR_K = 0.25; // air drag
 export const BASE_SPEED = 100; // player run speed, px/s
 
