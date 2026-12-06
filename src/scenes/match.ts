@@ -75,6 +75,7 @@ export class MatchScene implements Scene {
       g.fillRect(0, 0, VIEW_W, VIEW_H);
       drawText(g, 'PAUSED', VIEW_W / 2, 70, YELLOW, 3, 'center');
       drawMenu(g, this.app, PAUSE_ITEMS, this.sel, 110, 14);
+      drawText(g, __BUILD_INFO__, VIEW_W - 3, VIEW_H - 8, '#5a6075', 1, 'right', null);
     }
   }
 }

@@ -84,7 +84,7 @@ A few design notes:
 
 ## Deploying
 
-The included GitHub Actions workflow tests, builds and publishes the game to GitHub Pages on every push to `main`. To enable it, go to **Settings → Pages → Build and deployment** and set the source to **GitHub Actions**.
+The included GitHub Actions workflow tests, builds and publishes the game to GitHub Pages on every push to `main`. The title screen's top-right corner shows the version, the commit it was built from and the build date (for example `V0.2.0 7433a2f 2026-12-06`). Compare it with the latest commit to check you're playing the newest build. The pause menu shows it too. To enable it, go to **Settings → Pages → Build and deployment** and set the source to **GitHub Actions**.
 
 ## Built with AI
 
