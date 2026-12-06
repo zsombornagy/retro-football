@@ -25,8 +25,15 @@ export function aiControl(m: Match, p: Player, dt: number): void {
     restartPosition(m, p);
     return;
   }
-  if (m.chaserOf(p.team) === p) {
+  if (m.chaserOf(p.team) === p || (p.pressT > 0 && b.owner && b.owner.team !== p.team)) {
     chase(m, p, dt);
+    return;
+  }
+  if (p.runT > 0 && b.owner?.team === p.team) {
+    // Asked to make a run: sprint in behind, towards goal.
+    const t = p.team;
+    const lane = clamp(p.x + (CX - p.x) * 0.4, 40, PITCH_W - 40);
+    m.runTo(p, lane, t.attackGoalY - t.dir * 70, 1);
     return;
   }
   const [tx, ty] = formationTarget(m, p);
@@ -94,8 +101,8 @@ function onBall(m: Match, p: Player, dt: number): void {
     }
     if (od < 50 && od > 0.01) {
       const w = (50 - od) / 50;
-      ddx += ((p.x - o.x) / od) * w * 1.3;
-      ddy += ((p.y - o.y) / od) * w * 0.4;
+      ddx += ((p.x - o.x) / od) * w * 1.3 * t.tuning.dodge;
+      ddy += ((p.y - o.y) / od) * w * 0.4 * t.tuning.dodge;
     }
   }
   if (p.x < 25) ddx += 0.7;

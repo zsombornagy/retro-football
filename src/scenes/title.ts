@@ -83,7 +83,7 @@ export class TitleScene implements Scene {
     }
 
     drawMenu(g, app, this.items(), this.sel, 124, 15);
-    drawText(g, 'KICK = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
+    drawText(g, 'SELECT = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'M = MUTE    F11 = FULL SCREEN', VIEW_W / 2, 196, GREY, 1, 'center');
     drawText(g, __BUILD_INFO__, VIEW_W - 3, 3, '#5a6075', 1, 'right', null);
   }

@@ -1,7 +1,7 @@
 import { sound } from './core/audio';
 import { commentary } from './core/commentary';
 import { music } from './core/music';
-import type { Input } from './core/input';
+import type { Input, Scheme } from './core/input';
 import { TEAMS } from './data/teams';
 import { MatchRenderer } from './game/render';
 import { TitleScene } from './scenes/title';
@@ -25,6 +25,8 @@ export interface Settings {
   hints: boolean;
   /** Spoken commentary (where the browser can speak). */
   commentary: boolean;
+  /** Button layout: modern (like today's console football games) or classic (two buttons). */
+  controls: Scheme;
   sides: Record<string, Side>;
 }
 
@@ -34,13 +36,14 @@ export const HALF_OPTIONS = [60, 120, 180, 300];
 const STORAGE_KEY = 'pixel-pitch-settings';
 
 function loadSettings(): Settings {
-  const defaults: Settings = { home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, hints: true, commentary: true, sides: { kb1: -1 } };
+  const defaults: Settings = { home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, hints: true, commentary: true, controls: 'modern', sides: { kb1: -1 } };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const s = { ...defaults, ...(JSON.parse(raw) as Partial<Settings>) };
     s.home = Math.min(Math.max(0, s.home | 0), TEAMS.length - 1);
     s.away = Math.min(Math.max(0, s.away | 0), TEAMS.length - 1);
+    if (s.controls !== 'classic') s.controls = 'modern';
     return s;
   } catch {
     return defaults;
@@ -65,6 +68,7 @@ export class App {
     music.setEnabled(this.settings.music);
     commentary.setMuted(this.settings.muted);
     commentary.setEnabled(this.settings.commentary);
+    input.scheme = this.settings.controls;
     this.scene = new TitleScene(this);
   }
 

@@ -81,7 +81,7 @@ export class TeamSelectScene implements Scene {
       app.save();
       const st = app.settings;
       const humans: HumanSetup[] = players.map((device) => ({ device, side: this.side(device) < 0 ? 0 : 1 }));
-      app.go(new MatchScene(app, { home: TEAMS[st.home], away: TEAMS[st.away], halfSeconds: HALF_OPTIONS[st.halfIdx], level: st.level, humans }));
+      app.go(new MatchScene(app, { home: TEAMS[st.home], away: TEAMS[st.away], halfSeconds: HALF_OPTIONS[st.halfIdx], level: st.level, humans, scheme: st.controls }));
     }
   }
 
@@ -124,16 +124,17 @@ export class TeamSelectScene implements Scene {
         const y = 118 + i * 11;
         const ok = this.ready.has(d.id);
         drawText(g, `P${idx + 1}`, x - 50, y, color);
-        drawText(g, ok ? 'READY!' : `${buttonNames(d).kick}: READY`, x + 50, y, ok ? '#7dff6a' : '#ffffff', 1, 'right');
+        const n = buttonNames(d);
+        drawText(g, ok ? 'READY!' : `${st.controls === 'modern' ? n.pass : n.kick}: READY`, x + 50, y, ok ? '#7dff6a' : '#ffffff', 1, 'right');
       });
     });
 
     drawText(g, `MATCH: ${HALF_OPTIONS[st.halfIdx] / 60} MIN HALVES   (CHANGE IN OPTIONS)`, VIEW_W / 2, 176, GREY, 1, 'center');
     if (players.length) {
-      drawText(g, 'LEFT/RIGHT: CHANGE YOUR TEAM   KICK: READY', VIEW_W / 2, 198, '#ffffff', 1, 'center');
+      drawText(g, 'LEFT/RIGHT: CHANGE YOUR TEAM, THEN PRESS READY', VIEW_W / 2, 198, '#ffffff', 1, 'center');
       drawText(g, 'THE MATCH STARTS WHEN EVERYONE IS READY', VIEW_W / 2, 208, GREY, 1, 'center');
     } else {
-      drawText(g, 'NOBODY PLAYING: WATCH CPU V CPU.  KICK: START', VIEW_W / 2, 198, '#ffffff', 1, 'center');
+      drawText(g, 'NOBODY PLAYING: WATCH CPU V CPU.  SPACE: START', VIEW_W / 2, 198, '#ffffff', 1, 'center');
     }
     drawText(g, 'ESC / B: BACK', VIEW_W / 2, 220, GREY, 1, 'center');
   }

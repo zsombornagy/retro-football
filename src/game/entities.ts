@@ -15,7 +15,11 @@ export interface Tuning {
   keeper: number; // keeper catching skill
   reaction: number; // multiplier on decision delay
   passiness: number; // how often players choose to pass
+  dodge: number; // how hard a dribbler swerves away from defenders
 }
+
+/** A modern-scheme action that can be charged by holding its button. */
+export type Action = 'pass' | 'shoot' | 'lob' | 'through';
 
 /** A person holding a controller, steering one outfield player at a time. */
 export class Human {
@@ -24,6 +28,16 @@ export class Human {
   charge = 0;
   switchLock = 0;
   aBuffer = 0; // remembers a recent kick press for first-time shots and headers
+  /** Modern scheme: which action is being charged, and a press remembered for a first-time kick. */
+  action: Action | null = null;
+  buffered: Action | null = null;
+  bufferT = 0;
+  /** Sprint energy, 0..1. Drains while sprinting and comes back while not. */
+  stamina = 1;
+  sprinting = false;
+  /** Right-stick flick needs to return to centre before the next one counts. */
+  flickReady = true;
+  tackleCooldown = 0;
 
   constructor(
     readonly device: Device,
@@ -55,6 +69,12 @@ export class Player {
   /** Goalkeeper holding the ball in his hands. */
   holding = false;
   human: Human | null = null;
+  /** Made-up surname, for the commentators and the on-screen name. */
+  name = '';
+  /** Time left on a forward run asked for by a person ("make a run"). */
+  runT = 0;
+  /** Time left pressing the ball, asked for by a person (team press). */
+  pressT = 0;
 
   constructor(
     readonly team: Team,
@@ -134,6 +154,9 @@ export class Ball {
   atT = 0;
   /** Chipped or crossed: nobody can trap it until it has come down. */
   lofted = false;
+  /** Finesse shots bend sideways (px/s²) for a while. */
+  curl = 0;
+  curlT = 0;
   spin = 0;
 
   /** Where the ball will next touch the ground (its current spot if it is rolling). */
@@ -154,6 +177,8 @@ export class Ball {
     this.atHuman = null;
     this.atT = 0;
     this.lofted = false;
+    this.curl = 0;
+    this.curlT = 0;
   }
 
   /** Free flight / rolling. Returns the impact speed if the ball bounced this step. */

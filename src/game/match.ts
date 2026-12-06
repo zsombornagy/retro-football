@@ -8,7 +8,9 @@ import { clamp, dist, norm, pick, rand, sign } from '../core/math';
 import { SPONSORS } from '../data/sponsors';
 import { awayKit, homeKit, type TeamData } from '../data/teams';
 import { aiControl, aiRestartKick } from './ai';
-import { Ball, Human, Player, Team, type Role, type Tuning } from './entities';
+import { squadNames } from '../data/names';
+import type { Scheme } from '../core/input';
+import { Ball, Human, Player, Team, type Action, type Role, type Tuning } from './entities';
 
 export type Phase = 'restart' | 'play' | 'goal' | 'interval' | 'over';
 export type RestartType = 'kickoff' | 'throwin' | 'corner' | 'goalkick';
@@ -51,6 +53,8 @@ export interface MatchConfig {
   halfSeconds: number;
   level: number;
   humans: HumanSetup[];
+  /** Button layout. Defaults to modern. */
+  scheme?: Scheme;
 }
 
 /** Things that happened this step, for visual effects to react to. */
@@ -58,12 +62,17 @@ export interface MatchEvent {
   type:
     | 'kick' | 'tackle' | 'post' | 'goal' | 'save' | 'bounce'
     // Match flow, for the commentators.
-    | 'kickoff' | 'restart' | 'miss' | 'retake' | 'halftime' | 'fulltime';
+    | 'kickoff' | 'restart' | 'miss' | 'retake' | 'halftime' | 'fulltime'
+    // Play by play, for the commentators.
+    | 'shot' | 'pass' | 'through' | 'lob' | 'header' | 'possess' | 'chance';
   x: number;
   y: number;
   power: number;
   team?: Team;
   restart?: RestartType;
+  /** The player who did it, and for passes the one it was meant for. */
+  player?: Player;
+  other?: Player;
 }
 
 export interface PassOptions {
@@ -74,12 +83,14 @@ export interface PassOptions {
   maxDist: number;
   /** Bonus per pixel the target is further up the pitch. */
   forward: number;
+  /** A person's pass: the stick direction matters most, so passes go where they point. */
+  assist?: boolean;
 }
 
 export const LEVELS: readonly Tuning[] = [
-  { name: 'EASY', speed: 0.86, shotError: 0.6, steal: 0.12, slideRate: 0.3, keeper: 0.7, reaction: 1.6, passiness: 0.2 },
-  { name: 'NORMAL', speed: 0.94, shotError: 0.35, steal: 0.2, slideRate: 0.8, keeper: 0.82, reaction: 1.0, passiness: 0.3 },
-  { name: 'HARD', speed: 1.0, shotError: 0.18, steal: 0.28, slideRate: 1.3, keeper: 0.9, reaction: 0.7, passiness: 0.35 },
+  { name: 'EASY', speed: 0.82, shotError: 0.6, steal: 0.07, slideRate: 0.25, keeper: 0.7, reaction: 1.7, passiness: 0.2, dodge: 0.5 },
+  { name: 'NORMAL', speed: 0.89, shotError: 0.38, steal: 0.11, slideRate: 0.6, keeper: 0.82, reaction: 1.2, passiness: 0.3, dodge: 0.8 },
+  { name: 'HARD', speed: 0.96, shotError: 0.2, steal: 0.17, slideRate: 1.1, keeper: 0.9, reaction: 0.85, passiness: 0.35, dodge: 1.2 },
 ];
 
 /** 4-4-2. x: lateral (0 = left as seen by the team), n: depth from own goal. */
@@ -101,6 +112,10 @@ const AFTERTOUCH = 0.5;
 const REACH_HUMAN = 10;
 const REACH_CPU = 8;
 const REACH_RECEIVER = 12;
+/** A pass going faster than this can only be cut out by a player right in its path. */
+const TRAP_SPEED = 260;
+const SPRINT = 1.3;
+const FINESSE = 0.75;
 
 export class Match {
   readonly teams: [Team, Team];
@@ -126,11 +141,15 @@ export class Match {
   /** Optional listener for every event (the commentators use it). */
   onEvent: ((e: MatchEvent) => void) | null = null;
   private retake: Retake | null = null;
+  readonly scheme: Scheme;
+  /** Who was on the ball when the "chance" call was last made. */
+  private chanceFor: Player | null = null;
   private kickoffFirst: Team;
   private nextKickoff: Team;
   private chasers = new Map<Team, Player | null>();
 
   constructor(readonly cfg: MatchConfig) {
+    this.scheme = cfg.scheme ?? 'modern';
     const hk = homeKit(cfg.home);
     const ak = awayKit(cfg.away, hk);
     const hasHumans = (s: number) => cfg.humans.some((h) => h.side === s);
@@ -138,8 +157,10 @@ export class Match {
     const tuning = (s: number) => (hasHumans(s) ? LEVELS[1] : (LEVELS[cfg.level] ?? LEVELS[1]));
     this.teams = [new Team(0, cfg.home, hk, 1, tuning(0)), new Team(1, cfg.away, ak, -1, tuning(1))];
     for (const t of this.teams) {
+      const names = squadNames(t.data.name);
       FORMATION.forEach((f, i) => {
         const p = new Player(t, i, f.role, f.x, f.n, pick(SKINS), pick(HAIRS));
+        p.name = names[i];
         t.players.push(p);
         this.players.push(p);
       });
@@ -183,6 +204,12 @@ export class Match {
     for (const h of this.humans) {
       h.switchLock -= dt;
       h.aBuffer = h.device.aPressed ? 0.25 : h.aBuffer - dt;
+      h.bufferT -= dt;
+      if (h.bufferT <= 0) h.buffered = null;
+      h.tackleCooldown -= dt;
+      const moving = Math.hypot(h.device.x, h.device.y) > 0.25;
+      h.sprinting = h.device.sprint && moving && h.stamina > 0.02 && this.phase === 'play';
+      h.stamina = clamp(h.stamina + (h.sprinting ? -0.22 : 0.12) * dt, 0, 1);
     }
     const running = this.phase === 'play' || (this.phase === 'restart' && this.restart?.type !== 'kickoff');
     if (running) this.clock += dt;
@@ -199,6 +226,7 @@ export class Match {
       this.checkPossession();
       this.checkSteals();
       this.checkBallOut();
+      this.checkChance();
     }
     this.autoSwitch();
 
@@ -387,6 +415,7 @@ export class Match {
 
   speedOf(p: Player): number {
     let s = BASE_SPEED * p.team.speedMul * (p.human ? 1 : p.team.tuning.speed);
+    if (p.human?.sprinting) s *= SPRINT;
     if (this.ball.owner === p) s *= 0.9;
     if (p.isGK) s *= 0.95;
     return s;
@@ -398,6 +427,8 @@ export class Match {
     for (const p of this.players) {
       p.kickCooldown -= dt;
       p.stealCooldown -= dt;
+      p.runT -= dt;
+      p.pressT -= dt;
       if (p.state === 'slide') {
         this.updateSlide(p, dt);
       } else if (p.state === 'dive' || p.state === 'down') {
@@ -541,11 +572,22 @@ export class Match {
         const k = ml > 1 ? 1 / ml : 1;
         p.dvx = mx * k * s * Math.min(1, dd / 12 + 0.35);
         p.dvy = my * k * s * Math.min(1, dd / 12 + 0.35);
+      } else if (this.scheme === 'modern' && d.a && b.owner !== p && this.phase === 'play' && p.state === 'run') {
+        // Holding pass without the ball: chase the ball automatically.
+        const t = b.owner ? 0.25 : Math.min(dist(p.x, p.y, b.x, b.y) / 200, 0.8);
+        const [tx, ty] = b.owner || b.lofted || b.z > 4 ? (b.owner ? [b.x + b.vx * t, b.y + b.vy * t] : b.landing()) : [b.x + b.vx * t, b.y + b.vy * t];
+        this.runTo(p, tx, ty, 1);
       } else {
         const s = this.speedOf(p);
         p.dvx = ix * s;
         p.dvy = iy * s;
       }
+    }
+
+    this.flickSwitch(h);
+    if (this.scheme === 'modern') {
+      this.modernActions(h, p, dt);
+      return;
     }
 
     if (b.owner === p) {
@@ -579,12 +621,224 @@ export class Match {
   }
 
   /**
+   * The modern layout. With the ball: pass, shoot, lob/cross and through ball, each
+   * powered by how long it is held, plus "make a run". Without it: slide, standing
+   * tackle, change player and a teammate press. Holding pass chases the ball (see above).
+   */
+  private modernActions(h: Human, p: Player, dt: number): void {
+    const d = h.device;
+    const b = this.ball;
+    const r = this.restart;
+    const pressed: Action | null = d.xPressed ? 'shoot' : d.aPressed ? 'pass' : d.bPressed ? 'lob' : d.yPressed ? 'through' : null;
+    if (b.owner === p) {
+      if (p.locked && r && (r.type === 'throwin' || r.type === 'corner')) {
+        this.humanSetPiece(h, p, r, dt);
+        return;
+      }
+      if (pressed && !h.action) {
+        h.action = pressed;
+        h.charge = 0;
+        h.charging = true;
+      }
+      if (h.action) {
+        const held = { pass: d.a, shoot: d.x2, lob: d.b, through: d.y2 }[h.action];
+        if (held && h.charge < MAX_CHARGE) h.charge += dt;
+        else this.modernRelease(h, p);
+      }
+      if (b.owner === p && d.swPressed) this.callRun(p);
+      return;
+    }
+    h.action = null;
+    h.charging = false;
+    if (pressed) {
+      // Remembered briefly: pressing just before the ball arrives is a first-time kick.
+      h.buffered = pressed;
+      h.bufferT = 0.3;
+    }
+    if (p.locked || p.state !== 'run') return;
+    if (d.xPressed && this.canSlide(p)) this.startSlide(p);
+    else if (d.bPressed && b.owner && b.owner.team !== p.team) this.standingTackle(p, h);
+    if (d.swPressed) this.switchPlayer(h);
+    if (d.mod && this.phase === 'play' && b.owner && b.owner.team !== p.team) this.teamPress(p);
+  }
+
+  /** The stick direction if it is pushed, otherwise the way the player faces. */
+  private aimOf(h: Human, p: Player): [number, number] {
+    const d = h.device;
+    return Math.hypot(d.x, d.y) > 0.3 ? norm(d.x, d.y) : [p.fx, p.fy];
+  }
+
+  private modernRelease(h: Human, p: Player): void {
+    const a = h.action;
+    h.action = null;
+    h.charging = false;
+    if (!a || this.ball.owner !== p) return;
+    this.modernKick(h, p, a, clamp(h.charge / MAX_CHARGE, 0, 1));
+  }
+
+  private modernKick(h: Human, p: Player, a: Action, power: number): void {
+    const [dx, dy] = this.aimOf(h, p);
+    switch (a) {
+      case 'pass':
+        this.assistedPass(p, dx, dy, power, h);
+        break;
+      case 'through':
+        this.throughBall(p, dx, dy, power, h);
+        break;
+      case 'lob':
+        p.fx = dx;
+        p.fy = dy;
+        this.humanLob(p, h);
+        break;
+      case 'shoot':
+        if (h.device.mod) this.finesseShot(p, dx, dy, h);
+        else {
+          const [ax, ay] = this.aimAssist(p, dx, dy);
+          this.shoot(p, ax, ay, power, h);
+        }
+        break;
+    }
+  }
+
+  /** The teammate a pass in this direction would go to (also drawn as a marker). */
+  passTarget(p: Player, dx: number, dy: number): Player | null {
+    return this.findPassTarget(p, { dirX: dx, dirY: dy, cone: 0.3, maxDist: 360, forward: 0, assist: true });
+  }
+
+  /** Where a person's pass would go right now, for the on-screen marker. */
+  previewPass(h: Human): Player | null {
+    const p = h.player;
+    if (!p || this.ball.owner !== p || p.holding) return null;
+    const [dx, dy] = this.aimOf(h, p);
+    return this.passTarget(p, dx, dy);
+  }
+
+  /** Aim assist: goes to the teammate nearest the stick direction. Holding adds pace. */
+  assistedPass(p: Player, dx: number, dy: number, power: number, h: Human | null = null): void {
+    const q = this.passTarget(p, dx, dy);
+    if (q) this.passTo(p, q, h, power * 120);
+    else this.kick(p, dx * (200 + power * 200), dy * (200 + power * 200), 0, h);
+  }
+
+  /** A pass into space ahead of a teammate, who runs on to it. */
+  throughBall(p: Player, dx: number, dy: number, power: number, h: Human | null = null): void {
+    const t = p.team;
+    const q = this.findPassTarget(p, { dirX: dx, dirY: dy, cone: 0.25, maxDist: 380, forward: 0.8, assist: true });
+    if (!q) {
+      this.assistedPass(p, dx, dy, power, h);
+      return;
+    }
+    const lead = 55 + power * 60;
+    // Into the space between the receiver and goal, nudged the way the stick points.
+    const [gx, gy] = norm(CX - q.x, t.attackGoalY - q.y);
+    const tx = clamp(q.x + (gx * 0.6 + dx * 0.4) * lead, 10, PITCH_W - 10);
+    const ty = clamp(q.y + (gy * 0.6 + dy * 0.4) * lead, 10, PITCH_H - 10);
+    const d = dist(p.x, p.y, tx, ty);
+    const v = clamp(ROLL_K * d + 55, 150, 420);
+    const [nx, ny] = norm(tx - p.x, ty - p.y);
+    q.runT = 1.6;
+    this.kick(p, nx * v, ny * v, 0, h, q);
+    this.emit('through', p.x, p.y, v, { team: t, player: p, other: q });
+  }
+
+  /** A placed, curling shot at the far corner: slower but accurate. */
+  finesseShot(p: Player, dx: number, dy: number, h: Human | null = null): void {
+    const t = p.team;
+    const gy = t.attackGoalY;
+    if ((gy - p.y) * t.dir <= 0 || dy * t.dir <= 0) {
+      this.shoot(p, dx, dy, 0.5, h);
+      return;
+    }
+    // Far post from where the stick points, so it can be steered to either corner.
+    const xAim = p.x + (dx / dy) * (gy - p.y);
+    const side = xAim >= CX ? 1 : -1;
+    const postX = CX + side * (GOAL_HALF - 5);
+    const v = (300 + 200 * 0.6) * FINESSE;
+    const d = dist(p.x, p.y, postX, gy);
+    const T = d / v;
+    const bend = 18;
+    // Start aimed wide of the post and curl it back in.
+    const [nx, ny] = norm(postX + side * bend - p.x, gy - p.y);
+    this.kick(p, nx * v, ny * v, 35 + rand(0, 10), h);
+    const b = this.ball;
+    // Sideways pull back towards the goal: the sign depends on which way the ball travels.
+    b.curl = (side * Math.sign(ny) * 2 * bend) / (T * T);
+    b.curlT = T;
+    this.emit('shot', p.x, p.y, v, { team: t, player: p });
+  }
+
+  /** Lunge at the ball carrier: a good chance to win it, but a short wait before trying again. */
+  private standingTackle(p: Player, h: Human): void {
+    if (h.tackleCooldown > 0) return;
+    h.tackleCooldown = 0.6;
+    const b = this.ball;
+    const o = b.owner;
+    if (!o || o.holding) return;
+    const [nx, ny] = norm(b.x - p.x, b.y - p.y);
+    p.vx = nx * 170;
+    p.vy = ny * 170;
+    p.fx = nx;
+    p.fy = ny;
+    if (dist(p.x, p.y, b.x, b.y) < 18 && Math.random() < 0.6) this.winBall(p, o);
+    else sound.tackle();
+  }
+
+  /** Teammate press: the nearest computer teammate also goes for the ball. */
+  private teamPress(p: Player): void {
+    const b = this.ball;
+    const q = this.nearest(p.team.players.filter((o) => o !== p && !o.isGK && !o.human && o.state === 'run' && this.chaserOf(p.team) !== o), b.x, b.y);
+    if (q) q.pressT = 0.3;
+  }
+
+  /** "Make a run": the most useful forward sprints in behind the defence. */
+  private callRun(p: Player): void {
+    const t = p.team;
+    const ahead = t.players.filter((o) => o !== p && !o.isGK && !o.human && (o.y - p.y) * t.dir > -20);
+    const q = this.nearest(ahead.filter((o) => o.role === 'FWD'), p.x, p.y) ?? this.nearest(ahead, p.x, p.y);
+    if (q) q.runT = 2;
+  }
+
+  /** Right-stick flick: switch to the teammate in that direction. */
+  private flickSwitch(h: Human): void {
+    const d = h.device;
+    const m = Math.hypot(d.rx, d.ry);
+    if (m < 0.3) h.flickReady = true;
+    if (m < 0.6 || !h.flickReady || !h.player || this.ball.owner === h.player) return;
+    h.flickReady = false;
+    const p = h.player;
+    const ux = d.rx / m;
+    const uy = d.ry / m;
+    let best: Player | null = null;
+    let bs = -Infinity;
+    for (const q of h.team.players) {
+      if (q === p || q.isGK || q.human || q.state !== 'run') continue;
+      const dd = dist(p.x, p.y, q.x, q.y);
+      const c = ((q.x - p.x) * ux + (q.y - p.y) * uy) / (dd || 1);
+      if (c < 0.5) continue;
+      const s = c * 200 - dd * 0.5;
+      if (s > bs) {
+        bs = s;
+        best = q;
+      }
+    }
+    if (best) this.assignHuman(h, best);
+  }
+
+  /**
    * Throw-ins and corners: tap kick for a short pass or throw to the teammate you face,
    * hold kick for a long one (longer hold = further), and Switch calls a teammate over.
    */
   private humanSetPiece(h: Human, p: Player, r: Restart, dt: number): void {
     const d = h.device;
-    if (d.bPressed) this.callTeammate(r);
+    const modern = this.scheme === 'modern';
+    if (modern ? d.swPressed : d.bPressed) this.callTeammate(r);
+    if (modern && (d.bPressed || d.xPressed)) {
+      // Lob / shoot: the long throw, or a cross into the box.
+      const power = d.xPressed ? 1 : 0.5;
+      if (r.type === 'throwin') this.throwIn(p, true, h, power);
+      else this.cornerCross(p, power, h);
+      return;
+    }
     if (d.aPressed) {
       h.charging = true;
       h.charge = 0;
@@ -779,6 +1033,8 @@ export class Match {
     b.atHuman = h;
     b.atT = h ? AFTERTOUCH : 0;
     b.lofted = false;
+    b.curl = 0;
+    b.curlT = 0;
     // The press that made this kick must not also count as a first-time kick on arrival.
     if (h) h.aBuffer = 0;
     p.kickCooldown = 0.3;
@@ -794,7 +1050,7 @@ export class Match {
     if (h && receiver && !receiver.isGK && receiver.team === h.team && !receiver.human) this.assignHuman(h, receiver);
   }
 
-  passTo(p: Player, q: Player, h: Human | null = null): void {
+  passTo(p: Player, q: Player, h: Human | null = null, extra = 0): void {
     const d0 = dist(p.x, p.y, q.x, q.y);
     const lead = (d0 / 260) * 0.7;
     const tx = q.x + q.vx * lead;
@@ -805,9 +1061,10 @@ export class Match {
       return;
     }
     // Fast enough to still be rolling firmly when it reaches the receiver.
-    const v = clamp(ROLL_K * d + 115, 160, 430);
+    const v = clamp(ROLL_K * d + 115 + extra, 160, 450);
     const [nx, ny] = norm(tx - p.x, ty - p.y);
     this.kick(p, nx * v, ny * v, 0, h, q);
+    this.emit('pass', p.x, p.y, v, { team: p.team, player: p, other: q });
   }
 
   passDirection(p: Player, fx: number, fy: number, h: Human | null = null): void {
@@ -820,6 +1077,7 @@ export class Match {
     const v = 300 + 200 * power;
     const vz = 20 + 100 * power + rand(0, 15);
     this.kick(p, fx * v, fy * v, vz, h);
+    this.emit('shot', p.x, p.y, v, { team: p.team, player: p });
   }
 
   /**
@@ -842,6 +1100,7 @@ export class Match {
     }
     this.kick(p, nx * v, ny * v, vz, h, q);
     this.ball.lofted = true;
+    this.emit('lob', p.x, p.y, v, { team: p.team, player: p, other: q ?? undefined });
   }
 
   /** A short throw at a teammate's feet. */
@@ -906,7 +1165,7 @@ export class Match {
         b.atHuman = null;
         p.kickCooldown = 0.25;
         sound.tackle();
-        this.emit('tackle', b.x, b.y, 0, { team: p.team });
+        this.emit('tackle', b.x, b.y, 0, { team: p.team, player: p, other: o ?? undefined });
       }
     }
     if (p.stateT <= 0) {
@@ -930,9 +1189,9 @@ export class Match {
       if (o.dirX !== undefined && o.dirY !== undefined) {
         const c = (dx * o.dirX + dy * o.dirY) / d;
         if (c < (o.cone ?? 0.6)) continue;
-        s += c * 150;
+        s += c * (o.assist ? 260 : 150);
       }
-      s += dy * p.team.dir * o.forward - d * 0.12;
+      s += dy * p.team.dir * o.forward - d * (o.assist ? 0.22 : 0.12);
       let open = 80;
       let blocked = 0;
       for (const e of opps) {
@@ -940,7 +1199,7 @@ export class Match {
         const t = ((e.x - p.x) * dx + (e.y - p.y) * dy) / (d * d);
         if (t > 0.05 && t < 0.95 && dist(p.x + dx * t, p.y + dy * t, e.x, e.y) < 10) blocked++;
       }
-      s += Math.min(open, 60) * 0.8 - blocked * 50;
+      s += o.assist ? Math.min(open, 40) * 0.4 - blocked * 20 : Math.min(open, 60) * 0.8 - blocked * 50;
       if (s > bestS) {
         bestS = s;
         best = q;
@@ -971,6 +1230,14 @@ export class Match {
         if (along < -0.4) b.vz += 260 * -along * dt;
         else if (along > 0.4 && b.z > 0) b.vz -= 200 * along * dt;
       }
+    }
+    if (b.curlT > 0) {
+      // Finesse shot: bend sideways, across the direction of travel.
+      b.curlT -= dt;
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const [vx, vy] = [b.vx, b.vy];
+      b.vx += (-vy / sp) * b.curl * dt;
+      b.vy += (vx / sp) * b.curl * dt;
     }
     const bounce = b.integrate(dt);
     if (b.lofted && b.z <= 0) b.lofted = false;
@@ -1032,7 +1299,9 @@ export class Match {
         const receiver = b.receiver === p;
         // A chipped ball can only be met by the player it was meant for, until it lands.
         if (b.lofted && !receiver) continue;
-        const reach = receiver ? REACH_RECEIVER : p.human ? REACH_HUMAN : REACH_CPU;
+        let reach = receiver ? REACH_RECEIVER : p.human ? REACH_HUMAN : REACH_CPU;
+        // A firm pass flying past is hard to cut out: only if it comes straight at you.
+        if (!receiver && b.receiver && Math.hypot(b.vx, b.vy) > TRAP_SPEED) reach = 4.5;
         const low = receiver ? 7 : 5;
         if (d < reach && b.z < low && d < bestD) {
           best = p;
@@ -1065,12 +1334,30 @@ export class Match {
       sound.kick(120);
       return;
     }
+    const prev = b.lastTouch;
     b.owner = p;
     b.lastTouch = p;
     b.receiver = null;
     b.atHuman = null;
     p.aiTimer = rand(0.15, 0.35) * p.team.tuning.reaction;
+    if (!prev || prev.team !== p.team || prev !== p) this.emit('possess', p.x, p.y, 0, { team: p.team, player: p, other: prev ?? undefined });
     const h = p.human;
+    if (h && this.scheme === 'modern') {
+      if (h.buffered) {
+        const a = h.buffered;
+        h.buffered = null;
+        const held = { pass: h.device.a, shoot: h.device.x2, lob: h.device.b, through: h.device.y2 }[a];
+        if (held) {
+          // Still holding: carry on charging it.
+          h.action = a;
+          h.charging = true;
+          h.charge = 0;
+        } else {
+          this.modernKick(h, p, a, 0.5); // first time
+        }
+      }
+      return;
+    }
     if (h && h.aBuffer > 0) {
       if (h.device.a) {
         h.charging = true;
@@ -1109,6 +1396,7 @@ export class Match {
       [fx, fy] = norm(rand(-0.5, 0.5), p.team.dir);
     }
     this.kick(p, fx * v, fy * v, 50, h);
+    this.emit('header', p.x, p.y, v, { team: p.team, player: p });
   }
 
   private keeperTouch(p: Player): void {
@@ -1124,7 +1412,7 @@ export class Match {
       p.holding = true;
       p.aiTimer = rand(0.8, 1.3);
       sound.catchBall();
-      this.emit('save', b.x, b.y, sp, { team: p.team });
+      this.emit('save', b.x, b.y, sp, { team: p.team, player: p });
     } else {
       // Parried
       b.vx = -b.vx * 0.35 + rand(-90, 90);
@@ -1135,7 +1423,7 @@ export class Match {
       b.atHuman = null;
       p.kickCooldown = 0.4;
       sound.kick(200);
-      this.emit('save', b.x, b.y, sp, { team: p.team });
+      this.emit('save', b.x, b.y, sp, { team: p.team, player: p });
     }
   }
 
@@ -1149,27 +1437,60 @@ export class Match {
       const smother = q.isGK && this.inOwnBox(q.team, b.x, b.y);
       const reach = smother ? 10 : q.human ? 8.5 : 6.5;
       if (dist(q.x, q.y, b.x, b.y) > reach) continue;
-      const base = smother ? 0.35 + q.team.tuning.keeper * 0.4 : q.human ? 0.3 : q.team.tuning.steal;
+      // Just running into a dribbler sometimes wins the ball. In the modern layout
+      // people have a tackle button for that, so their bump-steals are rarer.
+      const humanBase = this.scheme === 'modern' ? 0.15 : 0.3;
+      const base = smother ? 0.35 + q.team.tuning.keeper * 0.4 : q.human ? humanBase : q.team.tuning.steal;
       const chance = base * (q.team.speedMul / o.team.speedMul);
-      q.stealCooldown = 0.1;
+      // The CPU gets fewer goes at a person on the ball.
+      q.stealCooldown = !q.human && o.human && !smother ? 0.2 : 0.1;
       if (Math.random() < chance) {
-        o.stealCooldown = 0.5;
-        o.kickCooldown = 0.4;
-        if (o.human) o.human.charging = false;
-        b.owner = q;
-        b.lastTouch = q;
-        b.receiver = null;
-        q.aiTimer = smother ? rand(0.8, 1.3) : rand(0.2, 0.4) * q.team.tuning.reaction;
-        if (smother) {
-          q.holding = true;
-          sound.catchBall();
-          this.emit('save', b.x, b.y, 0, { team: q.team });
-        } else {
-          sound.tackle();
-          this.emit('tackle', b.x, b.y, 0, { team: q.team });
-        }
+        this.winBall(q, o);
         return;
       }
+    }
+  }
+
+  /** q takes the ball off o (a tackle, or a keeper smothering it). */
+  private winBall(q: Player, o: Player): void {
+    const b = this.ball;
+    const smother = q.isGK && this.inOwnBox(q.team, b.x, b.y);
+    o.stealCooldown = 0.5;
+    o.kickCooldown = 0.4;
+    if (o.human) {
+      o.human.charging = false;
+      o.human.action = null;
+    }
+    b.owner = q;
+    b.lastTouch = q;
+    b.receiver = null;
+    q.aiTimer = smother ? rand(0.8, 1.3) : rand(0.2, 0.4) * q.team.tuning.reaction;
+    if (smother) {
+      q.holding = true;
+      sound.catchBall();
+      this.emit('save', b.x, b.y, 0, { team: q.team, player: q });
+    } else {
+      sound.tackle();
+      this.emit('tackle', b.x, b.y, 0, { team: q.team, player: q, other: o });
+    }
+  }
+
+  /** Announces an attacker reaching the box with the ball. */
+  private checkChance(): void {
+    const o = this.ball.owner;
+    if (!o || o.isGK) {
+      if (!o) return;
+      this.chanceFor = null;
+      return;
+    }
+    const opp = this.other(o.team);
+    if (this.inOwnBox(opp, o.x, o.y)) {
+      if (this.chanceFor !== o) {
+        this.chanceFor = o;
+        this.emit('chance', o.x, o.y, 0, { team: o.team, player: o });
+      }
+    } else if (this.chanceFor === o) {
+      this.chanceFor = null;
     }
   }
 
@@ -1246,7 +1567,7 @@ export class Match {
     t.score++;
     this.scorer = t;
     this.retake = null;
-    this.emit('goal', this.ball.x, this.ball.y, Math.hypot(this.ball.vx, this.ball.vy), { team: t });
+    this.emit('goal', this.ball.x, this.ball.y, Math.hypot(this.ball.vx, this.ball.vy), { team: t, player: this.ball.lastTouch ?? undefined });
     this.phase = 'goal';
     this.phaseT = 3;
     this.restart = null;

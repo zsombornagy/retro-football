@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH_H, STEP } from '../src/core/constants';
-import { makeDevice, type Device } from '../src/core/input';
+import { makeDevice, type Device, type Scheme } from '../src/core/input';
 import { TEAMS } from '../src/data/teams';
+import type { Player } from '../src/game/entities';
 import { Match, type MatchConfig } from '../src/game/match';
 
 function play(cfg: MatchConfig, onStep?: (m: Match, i: number) => void): Match {
@@ -131,9 +132,9 @@ describe('goals', () => {
 });
 
 /** A match with one human on the home side and the clock frozen in open play. */
-function setupHuman(): { m: Match; d: Device } {
+function setupHuman(scheme: Scheme = 'classic'): { m: Match; d: Device } {
   const d = makeDevice('kb1', 'KEYS', 'keyboard');
-  const m = new Match({ home: TEAMS[0], away: TEAMS[1], halfSeconds: 600, level: 1, humans: [{ device: d, side: 0 }] });
+  const m = new Match({ home: TEAMS[0], away: TEAMS[1], halfSeconds: 600, level: 1, humans: [{ device: d, side: 0 }], scheme });
   m.phase = 'play';
   m.restart = null;
   for (const p of m.players) p.locked = false;
@@ -267,5 +268,155 @@ describe('feedback fixes', () => {
     expect(m.phase).toBe('restart');
     expect(m.restart!.type).toBe('throwin');
     expect(m.restart!.team).toBe(home);
+  });
+});
+
+/** Taps one modern button for a step (k = 'a' | 'b' | 'x2' | 'y2' | 'sw'). */
+function tapBtn(m: Match, d: Device, k: 'a' | 'b' | 'x2' | 'y2' | 'sw'): void {
+  const edge = { a: 'aPressed', b: 'bPressed', x2: 'xPressed', y2: 'yPressed', sw: 'swPressed' } as const;
+  d[k] = true;
+  d[edge[k]] = true;
+  m.step(STEP);
+  d[edge[k]] = false;
+  d[k] = false;
+  if (k === 'a') d.aReleased = true;
+  m.step(STEP);
+  d.aReleased = false;
+}
+
+/** Home player 6 on the ball in midfield, opponents moved out of the way. */
+function onBall(scheme: Scheme = 'modern'): { m: Match; d: Device; p: Player } {
+  const { m, d } = setupHuman(scheme);
+  const p = m.teams[0].players[6];
+  for (const o of m.teams[1].players) if (!o.isGK) o.x = 10;
+  p.x = 280;
+  p.y = 380;
+  m.assignHuman(m.humans[0], p);
+  m.ball.place(p.x, p.y + 4);
+  m.ball.owner = p;
+  return { m, d, p };
+}
+
+/** Mashes every modern button and both sticks. */
+function modernMasher(d: Device, i: number): void {
+  masher(d, i);
+  const press = (held: 'x2' | 'y2' | 'sw', edge: 'xPressed' | 'yPressed' | 'swPressed', p: number) => {
+    const was = d[held];
+    d[held] = Math.random() < (was ? 0.8 : p);
+    d[edge] = d[held] && !was;
+  };
+  press('x2', 'xPressed', 0.03);
+  press('y2', 'yPressed', 0.02);
+  press('sw', 'swPressed', 0.01);
+  d.mod = Math.random() < 0.1;
+  d.sprint = Math.random() < 0.5;
+  if (i % 30 === 0) {
+    d.rx = Math.random() < 0.2 ? Math.cos(i) : 0;
+    d.ry = d.rx ? Math.sin(i) : 0;
+  }
+}
+
+describe('modern controls', () => {
+  it('survives four players mashing every modern button', () => {
+    const devs = [0, 1, 2, 3].map((i) => makeDevice(`d${i}`, `D${i}`, 'gamepad'));
+    const m = play(
+      { home: TEAMS[4], away: TEAMS[5], halfSeconds: 60, level: 1, scheme: 'modern', humans: devs.map((device, i) => ({ device, side: (i % 2) as 0 | 1 })) },
+      (mm, i) => {
+        devs.forEach((d) => modernMasher(d, i));
+        for (const h of mm.humans) if (h.player) expect(h.player.human).toBe(h);
+        assertSane(mm);
+      },
+    );
+    expect(m.phase).toBe('over');
+    const ps = m.humans.map((h) => h.player);
+    expect(new Set(ps).size).toBe(ps.length);
+  });
+
+  it('passes to the teammate nearest where the stick points, even if it is a bit off', () => {
+    const { m, d, p } = onBall();
+    const q = m.teams[0].players[9];
+    q.x = 380;
+    q.y = 470; // down and to the right
+    // Point straight down: about 45 degrees off, but still the obvious pass.
+    for (const o of m.teams[0].players) if (o !== p && o !== q && !o.isGK) o.x = 30;
+    d.x = 0;
+    d.y = 1;
+    tapBtn(m, d, 'a');
+    expect(m.ball.receiver).toBe(q);
+    let got = false;
+    for (let i = 0; i < 240 && !got; i++) {
+      m.step(STEP);
+      got = m.ball.owner === q;
+    }
+    expect(got).toBe(true);
+  });
+
+  it('sprinting is faster than a CPU player, and runs out of puff', () => {
+    const { m, d, p } = onBall();
+    m.ball.owner = null;
+    m.ball.place(100, 100);
+    const h = m.humans[0];
+    d.x = 1;
+    d.sprint = true;
+    m.step(STEP);
+    const cpu = m.teams[1].players[5];
+    expect(m.speedOf(p)).toBeGreaterThan(m.speedOf(cpu) * 1.3);
+    for (let i = 0; i < 60 * 6; i++) m.step(STEP);
+    expect(h.stamina).toBeLessThan(0.1);
+    expect(h.sprinting).toBe(false);
+  });
+
+  it('the standing tackle often wins the ball from a dribbler', () => {
+    let won = 0;
+    for (let k = 0; k < 30; k++) {
+      const { m, d } = setupHuman('modern');
+      const me = m.teams[0].players[6];
+      m.assignHuman(m.humans[0], me);
+      const o = m.teams[1].players[6];
+      o.x = 280;
+      o.y = 400;
+      me.x = 280;
+      me.y = 396;
+      m.ball.place(o.x, o.y + 4);
+      m.ball.owner = o;
+      tapBtn(m, d, 'b');
+      if (m.ball.owner === me) won++;
+    }
+    expect(won).toBeGreaterThan(10);
+  });
+
+  it('a finesse shot curls in at the far post', () => {
+    let goals = 0;
+    for (let k = 0; k < 10; k++) {
+      const { m, d, p } = onBall();
+      p.x = 200 + k * 16;
+      p.y = PITCH_H - 150;
+      const gk = m.teams[1].players[0];
+      gk.x = -40; // no keeper, just checking it goes in
+      m.ball.place(p.x, p.y + 4);
+      m.ball.owner = p;
+      d.x = 0;
+      d.y = 1;
+      d.mod = true;
+      tapBtn(m, d, 'x2');
+      d.mod = false;
+      d.y = 0;
+      for (let i = 0; i < 120 && m.phase === 'play'; i++) m.step(STEP);
+      if (m.phase === 'goal') goals++;
+    }
+    expect(goals).toBeGreaterThanOrEqual(8);
+  });
+
+  it('switch calls a teammate over at a throw-in', () => {
+    const { m, d } = setupHuman('modern');
+    m.ball.owner = null;
+    m.ball.lastTouch = m.teams[1].players[5];
+    m.ball.x = -5;
+    m.ball.y = 400;
+    m.ball.px = 2;
+    m.step(STEP);
+    for (let i = 0; i < 300 && !m.restart!.ready; i++) m.step(STEP);
+    tapBtn(m, d, 'sw');
+    expect(m.restart!.called).toBeTruthy();
   });
 });

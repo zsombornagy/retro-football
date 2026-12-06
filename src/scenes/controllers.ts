@@ -69,7 +69,8 @@ export class ControllersScene implements Scene {
       g.fillRect(x + 42, y - 4, 2, 19);
       const label = idx >= 0 ? `P${idx + 1} ${d.name}` : d.name;
       drawText(g, label, x, y, idx >= 0 ? color : '#ffffff', 1, 'center');
-      drawText(g, `KICK: ${buttonNames(d).kick}`, x, y + 7, GREY, 1, 'center', null);
+      const n = buttonNames(d);
+      drawText(g, app.settings.controls === 'modern' ? `PASS: ${n.pass}` : `KICK: ${n.kick}`, x, y + 7, GREY, 1, 'center', null);
       if (side > -1) drawText(g, '<', x - 52, y + 3, GREY);
       if (side < 1) drawText(g, '>', x + 49, y + 3, GREY);
     });
@@ -82,6 +83,6 @@ export class ControllersScene implements Scene {
     const hint = pads ? `${pads} CONTROLLER${pads > 1 ? 'S' : ''} FOUND` : 'CONTROLLER? PLUG IT IN AND PRESS A BUTTON';
     drawText(g, hint, VIEW_W / 2, 192, GREY, 1, 'center');
     drawText(g, 'EVERYONE: LEFT/RIGHT TO PICK A SIDE', VIEW_W / 2, 204, '#ffffff', 1, 'center');
-    drawText(g, 'KICK: NEXT (PICK TEAMS)    ESC / B: BACK', VIEW_W / 2, 214, '#ffffff', 1, 'center');
+    drawText(g, 'SPACE/ENTER/A: NEXT (PICK TEAMS)   ESC/B: BACK', VIEW_W / 2, 214, '#ffffff', 1, 'center');
   }
 }

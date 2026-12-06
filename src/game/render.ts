@@ -241,6 +241,13 @@ function drawBall(g: CanvasRenderingContext2D, b: Ball, sx: number, sy: number):
   g.fillRect(sx - 1 + (f === 1 || f === 2 ? s - 1 : 0), y + (f >= 2 ? s - 1 : 0), 1, 1);
 }
 
+/** Pixels of a 15x7 ellipse, the pass-target ring. */
+const RING: Array<[number, number]> = (() => {
+  const pts = new Set<string>();
+  for (let a = 0; a < Math.PI * 2; a += 0.05) pts.add(`${Math.round(Math.cos(a) * 7)},${Math.round(Math.sin(a) * 3)}`);
+  return [...pts].map((k) => k.split(',').map(Number) as [number, number]);
+})();
+
 export class MatchRenderer {
   private base: HTMLCanvasElement;
   private pitches: [HTMLCanvasElement, HTMLCanvasElement];
@@ -328,9 +335,33 @@ export class MatchRenderer {
   private drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number): void {
     // A teammate called over for a short set piece waves for the ball.
     const called = m.phase === 'restart' ? m.restart?.called : null;
+    const bob5 = Math.floor(this.t * 5) % 2;
     if (called) {
-      const bob = Math.floor(this.t * 5) % 2;
-      drawTextOutlined(g, 'HERE!', Math.round(called.x - ox), Math.round(called.y - oy) - 28 - bob, '#ffe45a', '#10161e', 1, 'center');
+      drawTextOutlined(g, 'HERE!', Math.round(called.x - ox), Math.round(called.y - oy) - 28 - bob5, '#ffe45a', '#10161e', 1, 'center');
+    }
+    // Teammates asked to make a run.
+    for (const p of m.players) {
+      if (p.runT > 0 && !p.human && m.ball.owner?.team === p.team && p.team.humans.length) {
+        drawTextOutlined(g, 'RUN!', Math.round(p.x - ox), Math.round(p.y - oy) - 28 - bob5, '#ffe45a', '#10161e', 1, 'center');
+      }
+    }
+    // Who a pass would go to right now: an outlined ellipse round their feet and a small arrow.
+    for (const h of m.humans) {
+      const q = m.phase === 'play' || m.phase === 'restart' ? m.previewPass(h) : null;
+      if (!q) continue;
+      const qx = Math.round(q.x - ox);
+      const qy = Math.round(q.y - oy);
+      for (const [color, dy] of [['#10161e', 1], [h.color, 0]] as const) {
+        g.fillStyle = color;
+        for (const [ex, ey] of RING) g.fillRect(qx + ex, qy + ey + dy, 1, 1);
+      }
+      const ay = qy - 30 - bob5;
+      g.fillStyle = '#10161e';
+      g.fillRect(qx - 3, ay - 1, 7, 4);
+      g.fillStyle = h.color;
+      g.fillRect(qx - 2, ay, 5, 1);
+      g.fillRect(qx - 1, ay + 1, 3, 1);
+      g.fillRect(qx, ay + 2, 1, 1);
     }
     for (const h of m.humans) {
       const p = h.player;
@@ -352,6 +383,13 @@ export class MatchRenderer {
       const r = m.restart;
       if (m.phase === 'restart' && r?.ready && r.taker === p && Math.floor(this.t * 3) % 2 === 0) {
         drawTextOutlined(g, 'KICK!', sx, ty - 9, '#ffffff', '#10161e', 1, 'center');
+      }
+      if (h.stamina < 0.98) {
+        // Sprint energy under the player.
+        g.fillStyle = '#10161e';
+        g.fillRect(sx - 6, sy + 3, 13, 3);
+        g.fillStyle = h.stamina > 0.3 ? '#5ad7ff' : '#ff6a4a';
+        g.fillRect(sx - 5, sy + 4, Math.max(1, Math.round(h.stamina * 11)), 1);
       }
       if (h.charging) {
         const w = Math.round(Math.min(1, h.charge / 0.55) * 11);
@@ -395,6 +433,17 @@ export class MatchRenderer {
     drawText(g, m.half === 1 ? '1ST' : '2ND', VIEW_W - 7, 14, '#8a92aa', 1, 'right', null);
 
     this.drawRadar(g, m);
+    // The ball carrier's name and shirt number, top middle.
+    const o = m.ball.owner;
+    if (o && (m.phase === 'play' || m.phase === 'restart') && m.bannerT <= 0) {
+      const label = `${o.index + 1} ${o.name}`;
+      const lw = textWidth(label) + 8;
+      g.fillStyle = 'rgba(16,20,31,0.8)';
+      g.fillRect(Math.round(VIEW_W / 2 - lw / 2), 3, lw, 9);
+      g.fillStyle = o.team.kit.shirt;
+      g.fillRect(Math.round(VIEW_W / 2 - lw / 2), 3, 2, 9);
+      drawText(g, label, VIEW_W / 2 + 1, 5, '#ffffff', 1, 'center', null);
+    }
     this.drawBanner(g, m);
     if (this.hints) this.drawHints(g, m);
   }
@@ -403,8 +452,22 @@ export class MatchRenderer {
   private hintFor(m: Match, h: Human): string {
     const p = h.player;
     if (!p) return '';
-    const { kick, other } = buttonNames(h.device);
+    const n = buttonNames(h.device);
+    const { kick, other } = n;
     const r = m.restart;
+    if (m.scheme === 'modern') {
+      if (m.phase === 'restart' && r?.taker === p && r.ready) {
+        if (r.type === 'kickoff') return `${n.pass}: PASS TO START`;
+        if (r.type === 'throwin') return `${n.pass}: SHORT  ${n.lob}: LONG THROW  ${n.sw}: CALL A MATE`;
+        if (r.type === 'corner') return `${n.pass}: SHORT  ${n.lob}: CROSS  ${n.shoot}: HARD CROSS  ${n.sw}: CALL`;
+        return '';
+      }
+      if (m.phase !== 'play') return '';
+      if (m.ball.owner === p) return `${n.pass} PASS  ${n.shoot} SHOOT  ${n.lob} LOB  ${n.through} THROUGH  ${n.sw} RUN  ${n.sprint} SPRINT`;
+      if (m.ball.receiver === p && !m.ball.owner) return `BALL COMING!  PRESS ${n.pass} OR ${n.shoot} FOR A FIRST-TIME KICK`;
+      if (m.ball.owner && m.ball.owner.team === p.team) return `${n.sw}: CHANGE PLAYER  ${n.sprint}: SPRINT`;
+      return `HOLD ${n.pass}: CHASE  ${n.lob}: TACKLE  ${n.shoot}: SLIDE  ${n.sw}: CHANGE  ${n.sprint}: SPRINT`;
+    }
     if (m.phase === 'restart' && r?.taker === p && r.ready) {
       if (r.type === 'kickoff') return `TAP ${kick}: PASS TO START`;
       if (r.type === 'throwin') return `TAP ${kick}: SHORT THROW  HOLD: LONG  ${other}: CALL A MATE`;

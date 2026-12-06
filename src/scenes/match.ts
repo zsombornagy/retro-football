@@ -62,6 +62,7 @@ export class MatchScene implements Scene {
 
     const m = this.match;
     m.step(dt);
+    commentary.tick(m, dt);
     // The crowd gets louder when the ball is near a goal.
     const near = Math.min(dist(m.ball.x, m.ball.y, CX, 0), dist(m.ball.x, m.ball.y, CX, PITCH_H));
     if (m.phase !== 'goal') sound.crowd(0.05 + (near < 160 ? 0.07 : 0));

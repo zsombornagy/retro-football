@@ -3,6 +3,9 @@
  * gamepads into a uniform list of "devices". Each device is one player's controls.
  */
 
+/** Which buttons do what. Modern is modelled on today's console football games; classic uses two buttons. */
+export type Scheme = 'modern' | 'classic';
+
 export interface Device {
   id: string;
   name: string;
@@ -10,14 +13,29 @@ export interface Device {
   /** Movement, -1..1 on each axis (analog for gamepads). */
   x: number;
   y: number;
-  /** Held buttons. A = kick, B = switch player / lob. */
+  /** Right stick (gamepads only), used to flick to a teammate. */
+  rx: number;
+  ry: number;
+  /**
+   * Held buttons. Modern: a = pass, b = lob / tackle, x = shoot / slide,
+   * y = through ball, sw = switch player / call a run, mod = finesse / team press.
+   * Classic: a = kick, b = switch / lob.
+   */
   a: boolean;
   b: boolean;
+  x2: boolean;
+  y2: boolean;
+  sw: boolean;
+  mod: boolean;
+  sprint: boolean;
   start: boolean;
   /** Edges for this simulation step. */
   aPressed: boolean;
   aReleased: boolean;
   bPressed: boolean;
+  xPressed: boolean;
+  yPressed: boolean;
+  swPressed: boolean;
   startPressed: boolean;
   /** Directional presses with key-repeat, for menus. */
   left: boolean;
@@ -36,6 +54,8 @@ export interface MenuInput {
   pause: boolean;
 }
 
+type Button = 'a' | 'b' | 'x2' | 'y2' | 'sw' | 'mod' | 'sprint';
+
 interface KeyMap {
   id: string;
   name: string;
@@ -43,8 +63,8 @@ interface KeyMap {
   down: string[];
   left: string[];
   right: string[];
-  a: string[];
-  b: string[];
+  classic: Partial<Record<Button, string[]>>;
+  modern: Partial<Record<Button, string[]>>;
 }
 
 export const KEYMAPS: readonly KeyMap[] = [
@@ -55,8 +75,8 @@ export const KEYMAPS: readonly KeyMap[] = [
     down: ['KeyS'],
     left: ['KeyA'],
     right: ['KeyD'],
-    a: ['Space', 'KeyF'],
-    b: ['ShiftLeft', 'KeyG'],
+    classic: { a: ['Space', 'KeyF'], b: ['ShiftLeft', 'KeyG'] },
+    modern: { a: ['Space'], x2: ['KeyE'], b: ['KeyQ'], y2: ['KeyR'], sw: ['KeyF'], mod: ['KeyC'], sprint: ['ShiftLeft'] },
   },
   {
     id: 'kb2',
@@ -65,12 +85,43 @@ export const KEYMAPS: readonly KeyMap[] = [
     down: ['ArrowDown'],
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
-    a: ['Enter', 'NumpadEnter', 'Numpad0', 'Period', 'KeyL'],
-    b: ['ShiftRight', 'Numpad1', 'Slash', 'KeyK'],
+    classic: { a: ['Enter', 'NumpadEnter', 'Numpad0', 'Period', 'KeyL'], b: ['ShiftRight', 'Numpad1', 'Slash', 'KeyK'] },
+    modern: {
+      a: ['Period', 'Enter', 'Numpad0'],
+      x2: ['Slash', 'Numpad1'],
+      b: ['Comma', 'Numpad2'],
+      y2: ['KeyL', 'Numpad3'],
+      sw: ['KeyK', 'Numpad4'],
+      mod: ['KeyJ', 'Numpad5'],
+      sprint: ['ShiftRight'],
+    },
   },
 ];
 
-const PREVENT_DEFAULT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter']);
+/** On-screen names for each device's buttons, used by hints and menus. */
+export interface ButtonNames {
+  kick: string;
+  other: string;
+  pass: string;
+  shoot: string;
+  lob: string;
+  through: string;
+  sw: string;
+  mod: string;
+  sprint: string;
+}
+
+export function buttonNames(d: Device): ButtonNames {
+  if (d.id === 'kb1') {
+    return { kick: 'SPACE', other: 'SHIFT', pass: 'SPACE', shoot: 'E', lob: 'Q', through: 'R', sw: 'F', mod: 'C', sprint: 'SHIFT' };
+  }
+  if (d.id === 'kb2') {
+    return { kick: 'ENTER', other: 'R-SHIFT', pass: '.', shoot: '/', lob: ',', through: 'L', sw: 'K', mod: 'J', sprint: 'R-SHIFT' };
+  }
+  return { kick: 'A', other: 'B', pass: 'A', shoot: 'X', lob: 'B', through: 'Y', sw: 'LB', mod: 'RB', sprint: 'RT' };
+}
+
+const PREVENT_DEFAULT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash', 'Enter', 'Quote', 'Comma', 'Period']);
 
 const DEADZONE = 0.25;
 const REPEAT_DELAY = 0.4;
@@ -85,28 +136,25 @@ interface RawState {
   kind: Device['kind'];
   x: number;
   y: number;
-  a: boolean;
-  b: boolean;
+  rx: number;
+  ry: number;
+  buttons: Record<Button, boolean>;
   start: boolean;
-}
-
-/** The names of a device's two buttons, as printed in on-screen hints. */
-export function buttonNames(d: Device): { kick: string; other: string } {
-  if (d.id === 'kb1') return { kick: 'SPACE', other: 'SHIFT' };
-  if (d.id === 'kb2') return { kick: 'ENTER', other: 'R-SHIFT' };
-  return { kick: 'A', other: 'B' };
 }
 
 export function makeDevice(id: string, name: string, kind: Device['kind']): Device {
   return {
-    id, name, kind, x: 0, y: 0, a: false, b: false, start: false,
-    aPressed: false, aReleased: false, bPressed: false, startPressed: false,
+    id, name, kind, x: 0, y: 0, rx: 0, ry: 0,
+    a: false, b: false, x2: false, y2: false, sw: false, mod: false, sprint: false, start: false,
+    aPressed: false, aReleased: false, bPressed: false, xPressed: false, yPressed: false, swPressed: false, startPressed: false,
     left: false, right: false, up: false, down: false,
   };
 }
 
 export class Input {
   readonly devices = new Map<string, Device>();
+  /** Button layout in use. Set from the settings. */
+  scheme: Scheme = 'modern';
   readonly menu: MenuInput = { up: false, down: false, left: false, right: false, confirm: false, back: false, pause: false };
   private keys = new Set<string>();
   private pressedKeys = new Set<string>();
@@ -143,7 +191,12 @@ export class Input {
         x *= Math.SQRT1_2;
         y *= Math.SQRT1_2;
       }
-      raw.push({ id: m.id, name: m.name, kind: 'keyboard', x, y, a: down(m.a), b: down(m.b), start: this.keys.has('Escape') });
+      const map = m[this.scheme];
+      const btn = (k: Button) => down(map[k] ?? []);
+      raw.push({
+        id: m.id, name: m.name, kind: 'keyboard', x, y, rx: 0, ry: 0, start: this.keys.has('Escape'),
+        buttons: { a: btn('a'), b: btn('b'), x2: btn('x2'), y2: btn('y2'), sw: btn('sw'), mod: btn('mod'), sprint: btn('sprint') },
+      });
     }
 
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
@@ -170,16 +223,15 @@ export class Input {
         x = dx / l;
         y = dy / l;
       }
-      raw.push({
-        id: `pad${pad.index}`,
-        name: `PAD ${padNum}`,
-        kind: 'gamepad',
-        x,
-        y,
-        a: btn(0) || btn(2),
-        b: btn(1) || btn(3),
-        start: btn(9),
-      });
+      let rx = pad.axes[2] ?? 0;
+      let ry = pad.axes[3] ?? 0;
+      if (Math.hypot(rx, ry) < 0.5) rx = ry = 0;
+      const trigger = (i: number) => (pad.buttons[i]?.value ?? 0) > 0.3 || btn(i);
+      const buttons: Record<Button, boolean> =
+        this.scheme === 'modern'
+          ? { a: btn(0), b: btn(1), x2: btn(2), y2: btn(3), sw: btn(4), mod: btn(5), sprint: trigger(7) }
+          : { a: btn(0) || btn(2), b: btn(1) || btn(3), x2: false, y2: false, sw: false, mod: false, sprint: trigger(7) || btn(5) };
+      raw.push({ id: `pad${pad.index}`, name: `PAD ${padNum}`, kind: 'gamepad', x, y, rx, ry, buttons, start: btn(9) });
     }
 
     const seen = new Set<string>();
@@ -191,15 +243,26 @@ export class Input {
         this.devices.set(r.id, d);
       }
       d.name = r.name;
-      d.aPressed = r.a && !d.a;
-      d.aReleased = !r.a && d.a;
-      d.bPressed = r.b && !d.b;
+      const k = r.buttons;
+      d.aPressed = k.a && !d.a;
+      d.aReleased = !k.a && d.a;
+      d.bPressed = k.b && !d.b;
+      d.xPressed = k.x2 && !d.x2;
+      d.yPressed = k.y2 && !d.y2;
+      d.swPressed = k.sw && !d.sw;
       d.startPressed = r.start && !d.start;
-      d.a = r.a;
-      d.b = r.b;
+      d.a = k.a;
+      d.b = k.b;
+      d.x2 = k.x2;
+      d.y2 = k.y2;
+      d.sw = k.sw;
+      d.mod = k.mod;
+      d.sprint = k.sprint;
       d.start = r.start;
       d.x = r.x;
       d.y = r.y;
+      d.rx = r.rx;
+      d.ry = r.ry;
       this.updateRepeat(d, dt);
     }
     for (const id of [...this.devices.keys()]) if (!seen.has(id)) this.devices.delete(id);

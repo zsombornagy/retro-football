@@ -20,6 +20,7 @@ export class OptionsScene implements Scene {
   private rows(): Array<[string, string]> {
     const s = this.app.settings;
     return [
+      ['CONTROLS', s.controls === 'modern' ? 'MODERN' : 'CLASSIC'],
       ['HALF LENGTH', `${HALF_OPTIONS[s.halfIdx] / 60} MIN`],
       ['CPU LEVEL', LEVELS[s.level].name],
       ['BUTTON HINTS', onOff(s.hints)],
@@ -43,16 +44,20 @@ export class OptionsScene implements Scene {
       const d = delta || 1;
       const wrap = (v: number, k: number) => (v + d + k) % k;
       switch (this.sel) {
-        case 0: s.halfIdx = wrap(s.halfIdx, HALF_OPTIONS.length); break;
-        case 1: s.level = wrap(s.level, LEVELS.length); break;
-        case 2: s.hints = !s.hints; break;
-        case 3:
+        case 0:
+          s.controls = s.controls === 'modern' ? 'classic' : 'modern';
+          app.input.scheme = s.controls;
+          break;
+        case 1: s.halfIdx = wrap(s.halfIdx, HALF_OPTIONS.length); break;
+        case 2: s.level = wrap(s.level, LEVELS.length); break;
+        case 3: s.hints = !s.hints; break;
+        case 4:
           s.commentary = !s.commentary;
           commentary.setEnabled(s.commentary);
           if (s.commentary) commentary.say('Commentary on. Testing, testing, one, two.', 2);
           break;
-        case 4: app.toggleMusic(); break;
-        case 5: app.toggleMute(); break;
+        case 5: app.toggleMusic(); break;
+        case 6: app.toggleMute(); break;
       }
       app.save();
     }
@@ -68,7 +73,7 @@ export class OptionsScene implements Scene {
     drawBackdrop(g, this.app);
     drawText(g, 'OPTIONS', VIEW_W / 2, 12, YELLOW, 2, 'center');
     this.rows().forEach(([label, value], i) => {
-      const y = 44 + i * 20;
+      const y = 40 + i * 18;
       const active = i === this.sel;
       if (active) {
         g.fillStyle = 'rgba(255,228,90,0.12)';
@@ -81,6 +86,10 @@ export class OptionsScene implements Scene {
       drawText(g, label, 40, y, active ? YELLOW : GREY);
       drawText(g, `< ${value} >`, 216, y, active ? YELLOW : '#ffffff', 1, 'center');
     });
-    drawText(g, 'UP/DOWN: CHOOSE   LEFT/RIGHT OR KICK: CHANGE', VIEW_W / 2, 196, GREY, 1, 'center');
+    const desc = this.app.settings.controls === 'modern'
+      ? 'MODERN: PASS, SHOOT, LOB, THROUGH BALL AND SPRINT BUTTONS'
+      : 'CLASSIC: ONE KICK BUTTON AND ONE SWITCH BUTTON';
+    drawText(g, desc, VIEW_W / 2, 186, GREY, 1, 'center');
+    drawText(g, 'UP/DOWN: CHOOSE   LEFT/RIGHT OR KICK: CHANGE', VIEW_W / 2, 200, '#ffffff', 1, 'center');
   }
 }
