@@ -85,6 +85,9 @@ export class TitleScene implements Scene {
     drawMenu(g, app, this.items(), this.sel, 124, 15);
     drawText(g, 'SELECT = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'M = MUTE    F11 = FULL SCREEN', VIEW_W / 2, 196, GREY, 1, 'center');
+    if (!sound.running && !app.settings.muted && Math.floor(t * 2) % 2 === 0) {
+      drawText(g, 'NO SOUND? CLICK THE GAME OR PRESS A KEY', VIEW_W / 2, 112, YELLOW, 1, 'center');
+    }
     drawText(g, __BUILD_INFO__, VIEW_W - 3, 3, '#5a6075', 1, 'right', null);
   }
 }

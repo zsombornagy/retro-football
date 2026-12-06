@@ -115,7 +115,7 @@ export class Team {
   }
 
   get speedMul(): number {
-    return 0.94 + this.data.rating * 0.02;
+    return 0.97 + this.data.rating * 0.01;
   }
 
   /** Formation coordinates (lateral 0..1, depth from own goal 0..1) to world. */

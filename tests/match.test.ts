@@ -85,7 +85,7 @@ describe('match simulation', () => {
     );
     expect(m.phase).toBe('over');
     expect(m.teams[0].humans.length).toBe(2);
-    expect(m.teams[0].tuning.name).toBe('NORMAL');
+    expect(m.teams[0].tuning.name).toBe('TEAMMATES');
     expect(m.teams[1].tuning.name).toBe('EASY');
   });
 

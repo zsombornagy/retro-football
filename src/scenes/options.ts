@@ -54,7 +54,7 @@ export class OptionsScene implements Scene {
         case 4:
           s.commentary = !s.commentary;
           commentary.setEnabled(s.commentary);
-          if (s.commentary) commentary.say('Commentary on. Testing, testing, one, two.', 2);
+          if (s.commentary) commentary.test();
           break;
         case 5: app.toggleMusic(); break;
         case 6: app.toggleMute(); break;

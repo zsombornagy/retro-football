@@ -88,10 +88,13 @@ export interface PassOptions {
 }
 
 export const LEVELS: readonly Tuning[] = [
-  { name: 'EASY', speed: 0.82, shotError: 0.6, steal: 0.07, slideRate: 0.25, keeper: 0.7, reaction: 1.7, passiness: 0.2, dodge: 0.5 },
-  { name: 'NORMAL', speed: 0.89, shotError: 0.38, steal: 0.11, slideRate: 0.6, keeper: 0.82, reaction: 1.2, passiness: 0.3, dodge: 0.8 },
-  { name: 'HARD', speed: 0.96, shotError: 0.2, steal: 0.17, slideRate: 1.1, keeper: 0.9, reaction: 0.85, passiness: 0.35, dodge: 1.2 },
+  { name: 'EASY', speed: 0.76, shotError: 0.75, steal: 0.04, slideRate: 0.12, keeper: 0.62, reaction: 2.0, passiness: 0.15, dodge: 0.3 },
+  { name: 'NORMAL', speed: 0.84, shotError: 0.5, steal: 0.07, slideRate: 0.35, keeper: 0.74, reaction: 1.45, passiness: 0.25, dodge: 0.55 },
+  { name: 'HARD', speed: 0.92, shotError: 0.3, steal: 0.12, slideRate: 0.8, keeper: 0.85, reaction: 1.0, passiness: 0.32, dodge: 0.95 },
 ];
+
+/** The computer teammates of people: helpful, with a good keeper, whatever the CPU level. */
+export const TEAMMATES: Tuning = { name: 'TEAMMATES', speed: 0.9, shotError: 0.35, steal: 0.11, slideRate: 0.5, keeper: 0.86, reaction: 1.1, passiness: 0.3, dodge: 0.8 };
 
 /** 4-4-2. x: lateral (0 = left as seen by the team), n: depth from own goal. */
 const FORMATION: ReadonlyArray<{ role: Role; x: number; n: number }> = [
@@ -153,8 +156,8 @@ export class Match {
     const hk = homeKit(cfg.home);
     const ak = awayKit(cfg.away, hk);
     const hasHumans = (s: number) => cfg.humans.some((h) => h.side === s);
-    // Teams with people on them get "normal" AI teammates; CPU teams use the chosen level.
-    const tuning = (s: number) => (hasHumans(s) ? LEVELS[1] : (LEVELS[cfg.level] ?? LEVELS[1]));
+    // Teams with people on them get helpful AI teammates; CPU teams use the chosen level.
+    const tuning = (s: number) => (hasHumans(s) ? TEAMMATES : (LEVELS[cfg.level] ?? LEVELS[1]));
     this.teams = [new Team(0, cfg.home, hk, 1, tuning(0)), new Team(1, cfg.away, ak, -1, tuning(1))];
     for (const t of this.teams) {
       const names = squadNames(t.data.name);

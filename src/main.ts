@@ -20,9 +20,12 @@ window.addEventListener('resize', resize);
 resize();
 
 // Browsers only start audio after a user gesture.
+// Different browsers accept different events as permission, so listen to several.
 const unlock = () => sound.unlock();
-window.addEventListener('keydown', unlock);
-window.addEventListener('pointerdown', unlock);
+for (const ev of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'click', 'touchend']) window.addEventListener(ev, unlock);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sound.resume();
+});
 
 const input = new Input(window);
 const app = new App(g, input);
@@ -33,6 +36,7 @@ if (import.meta.env.DEV) (window as unknown as { app: App }).app = app;
 // Fixed-step simulation, rendered once per animation frame.
 let last = performance.now();
 let acc = 0;
+let resumeT = 0;
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -44,6 +48,12 @@ function frame(now: number): void {
     acc -= STEP;
   }
   app.render(dt);
+  // If the browser paused audio (Safari does when speech plays), start it again.
+  resumeT -= dt;
+  if (resumeT <= 0) {
+    resumeT = 0.5;
+    sound.resume();
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

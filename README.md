@@ -19,13 +19,13 @@ A retro, top-down arcade football game that runs in the browser. Up to four peop
 - **Set pieces with options.** At throw-ins and corners, tap for a short one, hold for a long throw or a cross, or call a teammate over for a quick short pass.
 - **CPU opponents with three difficulty levels.** Teammates run into space, press, slide-tackle, cross from the wing and make keeper saves (and fumbles). The CPU is tuned to feel fair: a sprinting person is faster than any CPU player, and the CPU gets fewer goes at taking the ball off you.
 - **Full match flow.** Kick-offs, throw-ins, corners, goal kicks, half time with a change of ends, and a full-time result screen.
-- **Commentators.** Two commentators talk through the match using the browser's text-to-speech. They name players on the ball and call passes, crosses, through balls, shots, headers, saves, goals with the scorer and what it means for the score, the clock, possession, and plenty of chit-chat. Commentary can be switched off in Options.
+- **Commentators.** Two commentators talk through the match using the browser's text-to-speech. They name players on the ball and call passes, crosses, through balls, shots, headers, saves, goals with the scorer and what it means for the score, the clock and possession. Lines carry a mood (an excited, drawn-out "Goal!", a deflated miss) using pitch and speed, big moments are shared between the two voices, and quiet spells get chat and about 60 jokes. Every kind of line is dealt like a shuffled deck, so nothing repeats until the rest have been used, and no joke is told twice in a match. The script lives in `src/core/commentary-lines.ts`. Commentary can be switched off in Options.
 - **Made-up sponsors** like Byte Burger, Turbo Socks and Noodle Net on the advertising boards, with a half-time "brought to you by" spot.
 - **Eight fictional clubs** with their own kits (stripes, hoops, halves, sashes). Kits are switched automatically when two teams clash.
 - **Retro visuals with some polish.** Outlined pixel players with run, slide, dive and celebration animations, a mowed pitch with worn goalmouths, a crowd that jumps when you score, plus grass flying off kicks, ball trails, net ripples, confetti, camera flashes and screen shake.
 - **Original chiptune music.** A menu theme and a full-time fanfare, played by a small step sequencer (two pulse-wave voices, a triangle bass and noise drums). It can be switched off separately from the sound effects.
 - **No asset files.** Every sprite is drawn in code, the pixel font is a hand-made 3×5 bitmap, and all music and sound (kicks, whistle, crowd) is synthesised with the Web Audio API.
-- **Lightweight.** About 35 KB gzipped with no runtime dependencies. It renders at 320×240 and scales up with crisp pixels, so it runs well on older laptops.
+- **Lightweight.** About 40 KB gzipped with no runtime dependencies. It renders at 320×240 and scales up with crisp pixels, so it runs well on older laptops.
 
 ## Controls
 
@@ -109,7 +109,7 @@ A few design notes:
 
 ## Deploying
 
-The included GitHub Actions workflow tests, builds and publishes the game to GitHub Pages on every push to `main`. The title screen's top-right corner shows the version, the commit it was built from and the build date (for example `V0.3.0 7433a2f 2026-12-06`). Compare it with the latest commit to check you're playing the newest build. The pause menu shows it too. To enable it, go to **Settings → Pages → Build and deployment** and set the source to **GitHub Actions**.
+The included GitHub Actions workflow tests, builds and publishes the game to GitHub Pages on every push to `main`. The title screen's top-right corner shows the version, the commit it was built from and the build date (for example `V0.4.0 7433a2f 2026-12-06`). Compare it with the latest commit to check you're playing the newest build. The pause menu shows it too. To enable it, go to **Settings → Pages → Build and deployment** and set the source to **GitHub Actions**.
 
 ## Built with AI
 

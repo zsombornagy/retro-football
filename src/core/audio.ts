@@ -28,7 +28,22 @@ class SoundFX {
       this.startCrowd();
       music.attach(ctx, this.master, this.noise);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.resume();
+  }
+
+  /**
+   * Restarts audio if the browser paused it. Browsers suspend audio until the page
+   * has been clicked or a key pressed, and Safari can "interrupt" it, for example
+   * while speech is playing. Called regularly, and after every spoken line.
+   */
+  resume(): void {
+    const ctx = this.ctx;
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => {});
+  }
+
+  /** False when the browser is blocking sound (nothing has been clicked or pressed yet). */
+  get running(): boolean {
+    return !!this.ctx && this.ctx.state === 'running';
   }
 
   setMuted(m: boolean): void {
