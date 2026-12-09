@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PITCH_H, STEP } from '../src/core/constants';
+import { PITCH_H, PITCH_W, STEP } from '../src/core/constants';
 import { makeDevice, type Device, type Scheme } from '../src/core/input';
 import { TEAMS } from '../src/data/teams';
 import type { Player } from '../src/game/entities';
@@ -268,6 +268,33 @@ describe('feedback fixes', () => {
     expect(m.phase).toBe('restart');
     expect(m.restart!.type).toBe('throwin');
     expect(m.restart!.team).toBe(home);
+  });
+
+  it('an angled throw-in, held stick and all, does not go straight back out', () => {
+    for (const [left, dirY] of [[true, 1], [true, -1], [false, 1], [false, -1]] as const) {
+      const { m, d } = setupHuman();
+      m.ball.owner = null;
+      m.ball.lastTouch = m.teams[1].players[5];
+      m.ball.x = left ? -5 : PITCH_W + 5;
+      m.ball.px = left ? 2 : PITCH_W - 2;
+      m.ball.y = m.ball.py = 400;
+      m.step(STEP);
+      for (let i = 0; i < 300 && !m.restart!.ready; i++) m.step(STEP);
+      const r = m.restart!;
+      // Push the stick as far along the line as the game allows, and keep holding it.
+      d.x = r.fx * 0.5;
+      d.y = dirY * Math.sqrt(1 - 0.25);
+      // No teammate to aim at: the throw just goes where the taker faces.
+      for (const p of r.team.players) if (p !== r.taker) [p.x, p.y] = [PITCH_W / 2, dirY > 0 ? 80 : PITCH_H - 80];
+      m.step(STEP);
+      press(d, true);
+      m.step(STEP);
+      press(d, false);
+      m.step(STEP);
+      expect(m.phase).toBe('play');
+      for (let i = 0; i < 20; i++) m.step(STEP);
+      expect(m.restart?.type).not.toBe('throwin');
+    }
   });
 });
 

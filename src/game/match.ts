@@ -1045,7 +1045,23 @@ export class Match {
     this.emit('kick', b.x, b.y, Math.hypot(vx, vy), { team: p.team });
     const r = this.restart;
     if (this.phase === 'restart' && r) {
-      if (r.type === 'throwin' || r.type === 'corner') this.retake = { type: r.type, team: r.team, x: r.x, y: r.y, taker: p, t: 2.5 };
+      if (r.type === 'throwin' || r.type === 'corner') {
+        this.retake = { type: r.type, team: r.team, x: r.x, y: r.y, taker: p, t: 2.5 };
+        // The taker stands off the pitch with the ball held in front of him, so an angled
+        // throw or corner would start outside the line and be called out at once.
+        b.x = clamp(b.x, 1, PITCH_W - 1);
+        b.y = clamp(b.y, 1, PITCH_H - 1);
+      }
+      if (r.type === 'throwin') {
+        // A throw always goes some way into the pitch, and the stick can't bend it back out.
+        const sp = Math.hypot(b.vx, b.vy);
+        if (sp > 0 && (b.vx / sp) * r.fx < 0.35) {
+          b.vx = r.fx * 0.35 * sp;
+          b.vy = (b.vy < 0 ? -1 : 1) * Math.sqrt(1 - 0.35 * 0.35) * sp;
+        }
+        b.atHuman = null;
+        b.atT = 0;
+      }
       this.phase = 'play';
       this.restart = null;
     }
