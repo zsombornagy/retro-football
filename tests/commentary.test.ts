@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { JOKES, LINES, MINUTE_CALLS } from '../src/core/commentary-lines';
-import { Decks } from '../src/core/commentary';
+import { JOKES, LINES, MINUTE_CALLS } from '../src/game/audio/commentary/lines';
+import { Decks } from '../src/game/audio/commentary/decks';
 
 const KNOWN = ['player', 'other', 'team', 'opp', 'home', 'away', 'hs', 'as', 'lead', 'trail', 'shots', 'keeper', 'sponsor', 'slogan'];
 

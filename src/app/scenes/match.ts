@@ -1,0 +1,83 @@
+import { drawText } from '../../engine/font';
+import type { Scene } from '../../engine/scene';
+import { commentary } from '../../game/audio/commentary/commentator';
+import { MatchSounds } from '../../game/audio/match-sounds';
+import { sfx } from '../../game/audio/sfx';
+import { music } from '../../game/audio/tunes';
+import { VIEW_H, VIEW_W } from '../../game/config';
+import { Match, type MatchConfig } from '../../game/sim/match';
+import type { App } from '../app';
+import { Menu, YELLOW } from '../ui';
+import { ResultScene } from './result';
+import { TitleScene } from './title';
+
+/**
+ * Plays a match: steps the simulation, and hooks up everything that reacts
+ * to it (renderer, sound effects, commentary). Pausing stops the steps.
+ */
+export class MatchScene implements Scene {
+  readonly match: Match;
+  private readonly sounds: MatchSounds;
+  private paused = false;
+  private pauseMenu = new Menu(['CONTINUE', 'RESTART MATCH', 'QUIT MATCH']);
+
+  constructor(
+    private app: App,
+    private cfg: MatchConfig,
+  ) {
+    this.match = new Match(cfg);
+    music.play(null);
+    app.renderer.hints = app.settings.hints;
+    // Listeners first: the opening kick-off event is delivered on the first step.
+    app.renderer.attach(this.match);
+    this.sounds = new MatchSounds(this.match);
+    commentary.stop();
+    commentary.attach(this.match);
+  }
+
+  private leave(next: Scene): void {
+    this.sounds.detach();
+    commentary.detach();
+    this.app.go(next);
+  }
+
+  update(dt: number): void {
+    const app = this.app;
+    const menu = app.input.menu;
+    if (this.paused) {
+      if (menu.pause || menu.back) {
+        this.paused = false;
+        return;
+      }
+      const pick = this.pauseMenu.update(menu);
+      if (pick === 0) this.paused = false;
+      else if (pick === 1) this.leave(new MatchScene(app, this.cfg));
+      else if (pick === 2) this.leave(new TitleScene(app));
+      return;
+    }
+    if (menu.pause) {
+      this.paused = true;
+      this.pauseMenu.sel = 0;
+      commentary.stop();
+      sfx.crowd(0.02);
+      return;
+    }
+
+    const m = this.match;
+    m.step(dt);
+    this.sounds.update();
+    commentary.tick(dt);
+    if (m.phase === 'over') this.leave(new ResultScene(app, this.cfg, m));
+  }
+
+  render(g: CanvasRenderingContext2D, dt: number): void {
+    this.app.renderer.draw(g, this.match, this.paused ? 0 : dt);
+    if (this.paused) {
+      g.fillStyle = 'rgba(8,10,28,0.7)';
+      g.fillRect(0, 0, VIEW_W, VIEW_H);
+      drawText(g, 'PAUSED', VIEW_W / 2, 70, YELLOW, 3, 'center');
+      this.pauseMenu.draw(g, this.app.t, 110, 14);
+      drawText(g, __BUILD_INFO__, VIEW_W - 3, VIEW_H - 8, '#5a6075', 1, 'right', null);
+    }
+  }
+}
