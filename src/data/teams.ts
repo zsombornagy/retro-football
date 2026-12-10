@@ -1,3 +1,5 @@
+import { colorDistance as colorDist, luminance } from '../engine/canvas';
+
 /** Fictional clubs. Rating (1-5) nudges player speed and tackling. */
 
 export type KitPattern = 'plain' | 'stripes' | 'hoops' | 'halves' | 'sash';
@@ -27,22 +29,6 @@ export const TEAMS: readonly TeamData[] = [
   { name: 'Sporting Lagoon', short: 'SPL', shirt: '#ff8a1a', shirt2: '#1a1a1a', pattern: 'plain', shorts: '#1a1a1a', socks: '#ff8a1a', gk: '#4a8aff', rating: 2 },
   { name: 'Thunder Valley', short: 'THV', shirt: '#2a2a3a', shirt2: '#e8e83a', pattern: 'stripes', shorts: '#2a2a3a', socks: '#e8e83a', gk: '#e83a3a', rating: 2 },
 ];
-
-function rgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function colorDist(a: string, b: string): number {
-  const [r1, g1, b1] = rgb(a);
-  const [r2, g2, b2] = rgb(b);
-  return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
-}
-
-function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-}
 
 export function homeKit(t: TeamData): Kit {
   return { shirt: t.shirt, shirt2: t.shirt2, pattern: t.pattern, shorts: t.shorts, socks: t.socks, gk: t.gk };
