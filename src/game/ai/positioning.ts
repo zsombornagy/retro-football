@@ -1,5 +1,5 @@
 import { clamp, dist, nearest, norm } from '../../engine/math';
-import { CX } from '../config';
+import { BOX_DEPTH, CX, PITCH_H } from '../config';
 import type { Match } from '../sim/match';
 import { runTo } from '../sim/movement';
 import type { Player } from '../sim/player';
@@ -38,6 +38,14 @@ export function restartPosition(m: Match, p: Player): void {
     // Called over by the taker: come short and face the ball.
     const [sx, sy] = shortSpot(r);
     runTo(m, p, sx, sy, 1);
+    faceBallWhenIdle(m, p);
+    return;
+  }
+  if (r.type === 'penalty') {
+    // Wait on the edge of the box, ready for a rebound.
+    const def = m.other(r.team);
+    const edge = def.goalY === 0 ? BOX_DEPTH + 10 : PITCH_H - BOX_DEPTH - 10;
+    runTo(m, p, CX + (p.slot.lat - 0.5) * 300, edge, 0.8);
     faceBallWhenIdle(m, p);
     return;
   }

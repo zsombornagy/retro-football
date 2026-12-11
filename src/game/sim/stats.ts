@@ -12,6 +12,9 @@ export interface TeamStats {
   passesCompleted: number;
   tackles: number;
   corners: number;
+  fouls: number;
+  yellow: number;
+  red: number;
 }
 
 export interface GoalRecord {
@@ -23,7 +26,7 @@ export interface GoalRecord {
   own: boolean;
 }
 
-const blank = (): TeamStats => ({ possession: 0, shots: 0, onTarget: 0, passes: 0, passesCompleted: 0, tackles: 0, corners: 0 });
+const blank = (): TeamStats => ({ possession: 0, shots: 0, onTarget: 0, passes: 0, passesCompleted: 0, tackles: 0, corners: 0, fouls: 0, yellow: 0, red: 0 });
 
 /**
  * The match statistics, built from the match's events (and the clock, for
@@ -88,6 +91,14 @@ export class MatchStats {
         const own = !!e.player && e.player.team !== e.team;
         if (!own) this.teams[e.team.side].onTarget++;
         this.goals.push({ side: e.team.side, scorer: e.player?.name ?? '', minute: m.clockLabel(), own });
+        this.passing = null;
+        break;
+      }
+      case 'foul': {
+        const t = this.teams[e.player.team.side];
+        t.fouls++;
+        if (e.card === 'red') t.red++;
+        else if (e.card === 'yellow') t.yellow++;
         this.passing = null;
         break;
       }

@@ -24,6 +24,9 @@ export function drawStatsPanel(g: CanvasRenderingContext2D, m: Match, y: number,
   row('PASS ACCURACY', s.passAccuracy(0), s.passAccuracy(1), pct);
   row('TACKLES WON', s.teams[0].tackles, s.teams[1].tackles);
   row('CORNERS', s.teams[0].corners, s.teams[1].corners);
+  row('FOULS', s.teams[0].fouls, s.teams[1].fouls);
+  const [h, a] = s.teams;
+  rows.push(['CARDS (YELLOW/RED)', h.yellow + h.red * 2, a.yellow + a.red * 2, `${h.yellow}/${h.red}`, `${a.yellow}/${a.red}`]);
 
   const x0 = Math.round(VIEW_W / 2 - width / 2);
   const x1 = x0 + width;
@@ -50,7 +53,7 @@ export function drawStatsPanel(g: CanvasRenderingContext2D, m: Match, y: number,
 }
 
 /** A team's scorers, one per line: "BRAMWICK 23'", "OAKSHOTT 51' (OG)". At most `max` lines. */
-export function drawScorers(g: CanvasRenderingContext2D, goals: GoalRecord[], side: 0 | 1, x: number, y: number, max = 4): void {
+export function drawScorers(g: CanvasRenderingContext2D, goals: GoalRecord[], side: 0 | 1, x: number, y: number, max = 3): void {
   const mine = goals.filter((gl) => gl.side === side);
   const lines = mine.slice(0, max).map((gl) => `${gl.scorer} ${gl.minute}${gl.own ? ' (OG)' : ''}`);
   if (mine.length > max) lines[max - 1] = `+${mine.length - max + 1} MORE`;

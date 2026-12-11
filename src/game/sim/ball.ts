@@ -32,6 +32,8 @@ export class Ball {
   /** Finesse shots curl sideways (px/s²) for a while. */
   curl = 0;
   curlT = 0;
+  /** Being thrown back for a set piece: the restart moves it, not physics. */
+  carried = false;
   /** Distance rolled, for the spinning-ball animation. */
   spin = 0;
 
@@ -46,6 +48,7 @@ export class Ball {
     this.z = 0;
     this.vx = this.vy = this.vz = 0;
     this.owner = null;
+    this.carried = false;
     this.receiver = null;
     this.bender = null;
     this.bendT = 0;

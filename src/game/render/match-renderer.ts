@@ -1,6 +1,6 @@
 import { CX, GOAL_DEPTH, GOAL_HALF, CROSSBAR, PITCH_H, VIEW_H, VIEW_W } from '../config';
 import type { Match } from '../sim/match';
-import { drawBall, drawBallShadow, drawPlayer, drawPlayerShadow } from './actors';
+import { drawBall, drawBallShadow, drawOfficial, drawOfficialShadow, drawPlayer, drawPlayerShadow } from './actors';
 import { Banner } from './banner';
 import { Camera } from './camera';
 import { Effects } from './effects';
@@ -42,6 +42,8 @@ export class MatchRenderer {
   private current: Match | null = null;
   private unsubscribe: (() => void) | null = null;
   private time = 0;
+  /** Seconds left showing each person which way they attack. */
+  private attackHint = 0;
 
   /** Starts drawing a new match: fresh effects, listening to its events, sprites built up front. */
   attach(m: Match): void {
@@ -50,9 +52,11 @@ export class MatchRenderer {
     this.current = m;
     this.effects = new Effects();
     this.banner = new Banner();
+    this.attackHint = 0;
     this.unsubscribe = m.on((e) => {
       this.effects.onEvent(e);
       this.banner.onEvent(m, e);
+      if (e.type === 'kickoff') this.attackHint = 3.5;
     });
     this.camera.snap(m.ball);
     for (const p of m.players) warmSprites(p.team.kit, p.look, p.isGK);
@@ -67,6 +71,9 @@ export class MatchRenderer {
     this.attach(m);
     const on = (l: Layer) => this.layers.has(l);
     this.time += dt;
+    // Shown while waiting for a kick-off, and for a moment after it.
+    if (m.phase === 'restart' && m.restart?.type === 'kickoff') this.attackHint = Math.max(this.attackHint, 2);
+    this.attackHint -= dt;
     this.effects.update(m, dt);
     this.banner.update(dt);
     this.camera.follow(m.ball, dt);
@@ -86,10 +93,15 @@ export class MatchRenderer {
     const b = m.ball;
     const bx = Math.round(b.x - ox);
     const by = Math.round(b.y - oy);
+    const ref = m.cfg.practice ? null : m.official;
+    const refOn = !!ref && onScreen(ref.x, ref.y);
+    const rx = ref ? Math.round(ref.x - ox) : 0;
+    const ry = ref ? Math.round(ref.y - oy) : 0;
 
     // 3. Shadows.
     if (on('shadows')) {
       for (const p of visible) drawPlayerShadow(g, p, Math.round(p.x - ox), Math.round(p.y - oy));
+      if (refOn) drawOfficialShadow(g, rx, ry);
       drawBallShadow(g, b, bx, by);
     }
 
@@ -100,6 +112,7 @@ export class MatchRenderer {
         draw: () => drawPlayer(g, m, p, Math.round(p.x - ox), Math.round(p.y - oy), this.time),
       }));
       items.push({ y: b.y, draw: () => drawBall(g, b, bx, by) });
+      if (ref && refOn) items.push({ y: ref.y, draw: () => drawOfficial(g, ref, rx, ry) });
       // The top goal sits behind everything on the pitch; the bottom goal's frame is in front.
       const st = this.stadium;
       items.push({ y: -0.5, draw: () => g.drawImage(st.goalTop, CX - GOAL_HALF - 3 - ox, -GOAL_DEPTH - CROSSBAR - 1 - oy) });
@@ -110,7 +123,7 @@ export class MatchRenderer {
 
     // 5-7.
     if (on('effects')) this.effects.drawWorld(g, ox, oy);
-    if (on('markers')) drawMarkers(g, m, ox, oy, this.time, this.label);
+    if (on('markers')) drawMarkers(g, m, ox, oy, this.time, this.label, this.attackHint);
     if (on('confetti')) this.effects.drawScreen(g);
 
     // 8. HUD.

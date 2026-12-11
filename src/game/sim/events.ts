@@ -1,6 +1,7 @@
+import type { CardColor } from './official';
 import type { Player, Team } from './player';
 
-export type RestartType = 'kickoff' | 'throwin' | 'corner' | 'goalkick';
+export type RestartType = 'kickoff' | 'throwin' | 'corner' | 'goalkick' | 'freekick' | 'penalty';
 
 /**
  * Something that happened in the match. The simulation only describes what
@@ -27,6 +28,8 @@ export type MatchEvent =
   | { type: 'chance'; x: number; y: number; player: Player }
   | { type: 'miss'; x: number; y: number; height: number; team: Team }
   | { type: 'call'; x: number; y: number; player: Player }
+  // Fouls: player fouled other. A card, if shown (second: a second yellow, so red), and whether it's a penalty.
+  | { type: 'foul'; x: number; y: number; player: Player; other: Player; card?: CardColor; second: boolean; penalty: boolean }
   // Match flow.
   | { type: 'goal'; x: number; y: number; speed: number; team: Team; player?: Player }
   | { type: 'kickoff'; team: Team; reason: 'start' | 'second-half' | 'goal' }

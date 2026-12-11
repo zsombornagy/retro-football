@@ -18,6 +18,8 @@ import { Player, Team } from './player';
 import { checkBallOut, checkChance } from './referee';
 import { updateRestart, updateRetake } from './restarts';
 import { checkPossession, checkSteals } from './touches';
+import { applySendOffs } from './fouls';
+import { Official, updateOfficial } from './official';
 import { MatchStats } from './stats';
 import { CPU_LEVELS, FORMATION, TEAMMATES } from './tuning';
 
@@ -50,6 +52,10 @@ export interface Restart {
   aiDelay: number;
   /** A teammate asked to come short for a quick pass. */
   called: Player | null;
+  /** The ball is on the spot. Until then it rolls on out of play, then is thrown back. */
+  ballHome: boolean;
+  /** The ball being thrown back to the spot: from where, how long so far, the flight time and height. */
+  toss: { x0: number; y0: number; t: number; T: number; h: number } | null;
 }
 
 /** One of the four lines round the pitch. */
@@ -115,6 +121,8 @@ export class Match {
   /** Today's (made-up) match sponsor. */
   readonly sponsor: Sponsor;
   readonly stats = new MatchStats();
+  /** The referee on the pitch (not in practice). */
+  readonly official = new Official();
 
   phase: Phase = 'restart';
   /** Time left in the goal celebration or break. */
@@ -134,6 +142,8 @@ export class Match {
   chanceFor: Player | null = null;
   /** Kicked off the first half; the other team kicks off the second. */
   kickoffFirst: Team;
+  /** Players shown a red card this step, removed once the players have moved. */
+  readonly sendOffs: Player[] = [];
   /** Each team's player currently sent to chase the ball (see ai/positioning.ts). */
   readonly chasers = new Map<Team, Player | null>();
 
@@ -208,6 +218,8 @@ export class Match {
     assignChasers(this);
     if (this.phase === 'restart') updateRestart(this, dt);
     updatePlayers(this, dt);
+    applySendOffs(this);
+    if (!this.cfg.practice) updateOfficial(this, dt);
     updateBall(this, dt);
     if (this.phase === 'play') {
       checkPossession(this);

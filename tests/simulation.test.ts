@@ -92,7 +92,7 @@ describe('goals and events', () => {
     const m = new Match({ home: TEAMS[0], away: TEAMS[1], halfSeconds: 30, level: 1, humans: [] });
     const seen = new Set<MatchEventType>();
     const stop = m.on((e) => seen.add(e.type));
-    for (let i = 0; i < 60 * 40 && m.phase !== 'over'; i++) m.step(STEP);
+    for (let i = 0; i < 60 * 70 && m.phase !== 'over'; i++) m.step(STEP);
     for (const t of ['kickoff', 'kick', 'pass', 'possess', 'halftime'] as const) expect(seen.has(t), t).toBe(true);
     // Unsubscribing stops delivery.
     stop();

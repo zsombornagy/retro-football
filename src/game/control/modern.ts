@@ -163,6 +163,8 @@ export const modern: ControlScheme = {
       if (r.type === 'kickoff') return `${pass}: PASS TO START`;
       if (r.type === 'throwin') return `${pass}: SHORT  ${lob}: LONG THROW  ${sw}: CALL A MATE`;
       if (r.type === 'corner') return `${pass}: SHORT  ${lob}: CROSS  ${shoot}: HARD CROSS  ${sw}: CALL`;
+      if (r.type === 'freekick') return `STICK: AIM  ${pass} PASS  ${shoot} SHOOT  ${lob} LOB  ${through} THROUGH`;
+      if (r.type === 'penalty') return `STICK: AIM  HOLD ${shoot} TO SHOOT (LONGER = HARDER)`;
       return '';
     }
     if (m.phase !== 'play') return '';

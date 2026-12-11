@@ -81,6 +81,15 @@ export function drawRadar(g: CanvasRenderingContext2D, m: Match, time: number): 
   g.fillStyle = grass;
   g.fillRect(x0 + w / 2 - 4, y0, 9, 3);
   g.fillRect(x0 + w / 2 - 4, y0 + h - 3, 9, 3);
+  // The goal each person attacks glows in their colour.
+  if (Math.floor(time * 2) % 2 === 0) {
+    for (const hm of m.humans) {
+      g.fillStyle = hm.color;
+      g.fillRect(x0 + w / 2 - 5, hm.team.attackGoalY === 0 ? y0 - 1 : y0 + h, 11, 1);
+      g.fillRect(x0 + w / 2 - 5, hm.team.attackGoalY === 0 ? y0 : y0 + h - 1, 1, 1);
+      g.fillRect(x0 + w / 2 + 5, hm.team.attackGoalY === 0 ? y0 : y0 + h - 1, 1, 1);
+    }
+  }
   for (const p of m.players) {
     g.fillStyle = p.human ? p.human.color : p.team.kit.shirt;
     const s = p.human ? 2 : 1;

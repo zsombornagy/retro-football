@@ -6,7 +6,8 @@ import type { Match } from './match';
 import { aimAssist } from './passing';
 import type { Player } from './player';
 import { inBox } from './referee';
-import { CONTROL_SPEED, REACH_CPU, REACH_HUMAN, REACH_RECEIVER, TRAP_SPEED } from './tuning';
+import { commitFoul } from './fouls';
+import { BEHIND_CLEAN, CONTROL_SPEED, FOUL_BALL_RANGE, REACH_CPU, REACH_HUMAN, REACH_RECEIVER, TRAP_SPEED } from './tuning';
 
 /**
  * Touches: who gets to a loose ball and what happens when they do (control,
@@ -176,6 +177,7 @@ export function canSlide(m: Match, p: Player): boolean {
 
 export function startSlide(m: Match, p: Player): void {
   p.state = 'slide';
+  p.slideWon = false;
   p.stateT = 0.45;
   p.vx = p.fx * 200;
   p.vy = p.fy * 200;
@@ -189,9 +191,19 @@ export function updateSlide(m: Match, p: Player, dt: number): void {
   p.vx *= f;
   p.vy *= f;
   const b = m.ball;
-  if (p.kickCooldown <= 0 && b.z < 6 && dist(p.x + p.fx * 4, p.y + p.fy * 4, b.x, b.y) < 9) {
+  const feetX = p.x + p.fx * 4;
+  const feetY = p.y + p.fy * 4;
+  if (p.kickCooldown <= 0 && b.z < 6 && dist(feetX, feetY, b.x, b.y) < 9) {
     const o = b.owner;
     if (!o || (o.team !== p.team && !o.holding)) {
+      // Into the back of the dribbler: often a foul, even if the ball is won.
+      const fromBehind = !!o && p.fx * o.fx + p.fy * o.fy > 0.75;
+      if (o && fromBehind && m.phase === 'play' && !m.rng.chance(BEHIND_CLEAN)) {
+        commitFoul(m, p, o, true);
+        p.stateT = Math.min(p.stateT, 0.1);
+        return;
+      }
+      p.slideWon = true;
       if (o) {
         o.state = 'down';
         o.stateT = 0.5;
@@ -205,6 +217,16 @@ export function updateSlide(m: Match, p: Player, dt: number): void {
       b.touch(p);
       p.kickCooldown = 0.25;
       m.emit({ type: 'tackle', x: b.x, y: b.y, player: p, other: o ?? undefined });
+    }
+  }
+  // Hitting a player without having got the ball first is a foul.
+  if (!p.slideWon && m.phase === 'play') {
+    for (const q of m.other(p.team).players) {
+      if (q.upright && !q.holding && dist(feetX, feetY, q.x, q.y) < 6 && dist(q.x, q.y, b.x, b.y) < FOUL_BALL_RANGE) {
+        commitFoul(m, p, q, p.fx * q.fx + p.fy * q.fy > 0.6);
+        p.stateT = Math.min(p.stateT, 0.1);
+        break;
+      }
     }
   }
   if (p.stateT <= 0) {

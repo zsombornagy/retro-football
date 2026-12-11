@@ -49,7 +49,9 @@ const line = (text: string, extra: Partial<Line> = {}): Line => ({ text, mood: '
 
 async function speaker() {
   const { Speaker } = await import('../src/engine/speech');
-  return new Speaker([[], []]);
+  const s = new Speaker([[], []]);
+  s.cutGap = 0;
+  return s;
 }
 
 describe('speaker', () => {
@@ -80,13 +82,26 @@ describe('speaker', () => {
     expect(synth.said).toEqual(['great save', 'fine']);
   });
 
-  it('stops chat, but not play-by-play, when an attack builds', async () => {
+  it('ends chat after the current sentence when an attack builds, but leaves play-by-play alone', async () => {
     const s = await speaker();
-    s.speak([line('a joke')], 0, true);
+    s.speak([line('a joke'), line('the punchline')], 0, true);
     s.interruptChat('attack');
+    expect(s.busy).toBe(true); // not cut off mid-word
+    synth.end();
     expect(s.busy).toBe(false);
-    s.speak([line('Bramwick has it')], 0);
+    expect(synth.said).toEqual(['a joke']);
+    s.speak([line('Bramwick has it'), line('to Fennick')], 0);
     s.interruptChat('attack');
-    expect(s.busy).toBe(true);
+    synth.end();
+    expect(synth.said).toEqual(['a joke', 'Bramwick has it', 'to Fennick']);
+  });
+
+  it('when cutting in, the other commentator takes over', async () => {
+    const s = await speaker();
+    s.speak([line('chat', { voice: 0 })], 0, true);
+    s.speak([line('shot!', { voice: 0 }), line('saved!', { voice: 1 })], 2);
+    expect(s.caption?.voice).toBe(1);
+    synth.end();
+    expect(s.caption?.voice).toBe(0);
   });
 });

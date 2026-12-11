@@ -44,8 +44,9 @@ const MAX_AGE: Partial<Record<LineKey, number>> = {
 
 /** Match seconds before the same player is named again in routine play-by-play. */
 const NAME_COOLDOWN = 6;
-/** Match seconds before the same chat topic comes up again. */
+/** Match seconds before the same chat topic comes up again (the sponsor rests longer). */
 const TOPIC_COOLDOWN = 60;
+const SPONSOR_COOLDOWN = 150;
 
 /** Routine calls: named players count towards the name cooldown, and may leave the name out. */
 const ROUTINE: ReadonlySet<LineKey> = new Set(['possess', 'pass', 'longPass', 'tackle', 'catchIt', 'throwin', 'goalkick']);
@@ -196,6 +197,8 @@ class Commentator {
     }
     const ok = this.speaker.speak(lines, priority, chat);
     if (ok) this.quiet = 0;
+    // Any mention of the sponsor (the welcome, half time, chat) counts, so it isn't plugged twice running.
+    if (ok && m && lines.some((l) => l.text.includes(m.sponsor.slogan.split('.')[0]))) this.topics.set('sponsorLine', this.time);
     return ok;
   }
 
@@ -312,7 +315,8 @@ class Commentator {
     }
     // Topics like stats and the sponsor need a rest between mentions.
     const all: LineKey[] = ['observation', 'observation', 'crowd', 'crowd', 'sponsorLine', 'stats', 'tactics'];
-    const kinds = all.filter((k) => this.time - (this.topics.get(k) ?? -Infinity) > TOPIC_COOLDOWN || k === 'observation' || k === 'crowd');
+    const rest = (k: LineKey) => (k === 'sponsorLine' ? SPONSOR_COOLDOWN : TOPIC_COOLDOWN);
+    const kinds = all.filter((k) => this.time - (this.topics.get(k) ?? -Infinity) > rest(k) || k === 'observation' || k === 'crowd');
     const kind = this.rng.pick(kinds);
     if (this.say(this.line(m, kind, { team: m.teams[this.rng.int(2)] }), 0, 'calm', undefined, true)) this.topics.set(kind, this.time);
   }
@@ -407,6 +411,16 @@ class Commentator {
         else if (e.restart === 'throwin') say('throwin', 0, 'calm', 0.3);
         else if (e.restart === 'goalkick') say('goalkick', 0, 'calm', 0.4);
         break;
+      case 'foul': {
+        const about: About = { team: e.player.team, player: e.player, other: e.other };
+        const key: LineKey = e.second ? 'secondYellow' : e.card === 'red' ? 'redCard' : e.card === 'yellow' ? 'yellowCard' : 'foul';
+        const lines: Line[] = [{ text: this.line(m, key, about), mood: e.card === 'red' ? 'scream' : e.card ? 'excited' : 'tense', voice: next }];
+        if (e.penalty) lines.push({ text: this.line(m, 'penalty', { team: e.other.team }), mood: 'excited', voice: other });
+        else if (e.card) lines.push({ text: this.line(m, 'cardReply', about), mood: 'calm', voice: other });
+        else if (this.rng.chance(0.4)) lines.push({ text: this.line(m, 'freekick', { team: e.other.team }), mood: 'calm', voice: other });
+        this.speak(lines, e.card || e.penalty ? 3 : 2);
+        break;
+      }
       case 'retake':
         say('retake', 2);
         break;

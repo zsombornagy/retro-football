@@ -17,6 +17,40 @@ import type { ButtonLabeler } from './hud';
 
 const INK = '#10161e';
 
+type Pixels = ReadonlyArray<readonly [number, number]>;
+
+/** A downward-pointing triangle, `w` pixels wide at the top (odd). */
+function triangle(w: number, hollow = false): Pixels {
+  const px: Array<[number, number]> = [];
+  for (let row = 0, half = (w - 1) / 2; half >= 0; row++, half--) {
+    for (let x = -half; x <= half; x++) if (!hollow || row === 0 || Math.abs(x) === half) px.push([x, row]);
+  }
+  return px;
+}
+
+const ARROW = triangle(7);
+const ARROW_HOLLOW = triangle(7, true);
+const ARROW_SMALL = triangle(5);
+
+/**
+ * Draws a little pixel shape with a dark outline that hugs it, so there is no
+ * box around it: the outline is the shape grown by one pixel in each direction.
+ * `outlineOf` is the solid shape to outline (for a hollow arrow, the full one),
+ * so the inside of a hollow shape stays see-through.
+ */
+function drawShape(g: CanvasRenderingContext2D, x: number, y: number, color: string, shape: Pixels, outlineOf: Pixels = shape, flip = false): void {
+  const fy = flip ? -1 : 1;
+  const solid = new Set(outlineOf.map(([a, b]) => `${a},${b}`));
+  g.fillStyle = INK;
+  for (const [a, b] of outlineOf) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (!solid.has(`${a + dx},${b + dy}`)) g.fillRect(x + a + dx, y + (b + dy) * fy, 1, 1);
+    }
+  }
+  g.fillStyle = color;
+  for (const [a, b] of shape) g.fillRect(x + a, y + b * fy, 1, 1);
+}
+
 /** Pixels of a 15x7 ellipse, the pass-target ring. */
 const RING: Array<[number, number]> = (() => {
   const pts = new Set<string>();
@@ -34,9 +68,13 @@ export function previewPass(m: Match, h: Human): Player | null {
 }
 
 /** What the taker is told to do, over their head. */
-const TAKE: Record<RestartType, string> = { kickoff: 'KICK OFF!', throwin: 'THROW!', corner: 'CORNER!', goalkick: 'KICK!' };
+const TAKE: Record<RestartType, string> = { kickoff: 'KICK OFF!', throwin: 'THROW!', corner: 'CORNER!', goalkick: 'KICK!', freekick: 'FREE KICK!', penalty: 'PENALTY!' };
 
-export function drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number, time: number, label: ButtonLabeler): void {
+/**
+ * @param attackHint seconds left of showing which way each person attacks
+ *   (set at every kick-off, so the start of each half and after goals).
+ */
+export function drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number, time: number, label: ButtonLabeler, attackHint = 0): void {
   const bob5 = Math.floor(time * 5) % 2;
   const shout = (p: Player, text: string) =>
     drawTextOutlined(g, text, Math.round(p.x - ox), Math.round(p.y - oy) - 28 - bob5, '#ffe45a', INK, 1, 'center');
@@ -57,8 +95,45 @@ export function drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, o
   }
   for (const h of m.humans) {
     const p = h.player;
-    if (p) drawPersonMarker(g, m, h, p, Math.round(p.x - ox), Math.round(p.y - oy), time);
+    if (!p) continue;
+    const r = m.restart;
+    if (m.phase === 'restart' && r?.ready && r.taker === p && (r.type === 'freekick' || r.type === 'penalty')) {
+      drawAimLine(g, m, h, p, ox, oy, time);
+    }
+    drawPersonMarker(g, m, h, p, Math.round(p.x - ox), Math.round(p.y - oy), time);
+    if (attackHint > 0) drawAttackHint(g, h, p, Math.round(p.x - ox), Math.round(p.y - oy), time);
   }
+}
+
+/**
+ * Free kicks and penalties: a dotted line from the ball the way the taker is
+ * aiming. It grows as the kick is charged; at a penalty it runs to the goal line.
+ */
+function drawAimLine(g: CanvasRenderingContext2D, m: Match, h: Human, p: Player, ox: number, oy: number, time: number): void {
+  const b = m.ball;
+  const r = m.restart!;
+  const power = h.charging ? Math.min(1, h.charge / MAX_CHARGE) : 0;
+  const toLine = p.fy ? (p.team.attackGoalY - b.y) / p.fy : Infinity;
+  const len = r.type === 'penalty' && toLine > 0 ? toLine : 45 + power * 150;
+  const crawl = Math.floor(time * 12) % 5;
+  for (let d = 6 + crawl; d < len; d += 5) {
+    const x = Math.round(b.x + p.fx * d - ox);
+    const y = Math.round(b.y + p.fy * d - oy);
+    g.fillStyle = INK;
+    g.fillRect(x - 1, y - 1, 3, 3);
+    g.fillStyle = d > len - 12 ? '#ffffff' : h.color;
+    g.fillRect(x, y, 1, 1);
+  }
+}
+
+/** Two chevrons in front of a person's player, pointing at the goal they attack, with "ATTACK". */
+function drawAttackHint(g: CanvasRenderingContext2D, h: Human, p: Player, sx: number, sy: number, time: number): void {
+  const dir = p.team.attackDir;
+  const step = Math.floor(time * 4) % 3;
+  const y0 = sy + (dir > 0 ? 8 : -30) + dir * step;
+  drawShape(g, sx, y0, h.color, ARROW, ARROW, dir < 0);
+  drawShape(g, sx, y0 + dir * 5, h.color, ARROW, ARROW, dir < 0);
+  drawTextOutlined(g, 'ATTACK', sx + 7, y0 + (dir > 0 ? 1 : -5), h.color, INK, 1);
 }
 
 /** An outlined ellipse round the receiver's feet and a small arrow above them. */
@@ -67,13 +142,7 @@ function drawPassTarget(g: CanvasRenderingContext2D, h: Human, qx: number, qy: n
     g.fillStyle = color;
     for (const [ex, ey] of RING) g.fillRect(qx + ex, qy + ey + dy, 1, 1);
   }
-  const ay = qy - 30 - bob;
-  g.fillStyle = INK;
-  g.fillRect(qx - 3, ay - 1, 7, 4);
-  g.fillStyle = h.color;
-  g.fillRect(qx - 2, ay, 5, 1);
-  g.fillRect(qx - 1, ay + 1, 3, 1);
-  g.fillRect(qx, ay + 2, 1, 1);
+  drawShape(g, qx, qy - 30 - bob, h.color, ARROW_SMALL);
 }
 
 /**
@@ -83,31 +152,14 @@ function drawPassTarget(g: CanvasRenderingContext2D, h: Human, qx: number, qy: n
  */
 function drawSwitchTarget(g: CanvasRenderingContext2D, h: Human, sx: number, sy: number, button: string): void {
   const ty = sy - 21;
-  g.fillStyle = INK;
-  g.fillRect(sx - 4, ty - 1, 9, 5);
-  g.fillStyle = h.color;
-  g.fillRect(sx - 3, ty, 7, 1);
-  g.fillRect(sx - 3, ty, 1, 1);
-  g.fillRect(sx - 2, ty + 1, 1, 1);
-  g.fillRect(sx + 2, ty + 1, 1, 1);
-  g.fillRect(sx - 1, ty + 2, 1, 1);
-  g.fillRect(sx + 1, ty + 2, 1, 1);
-  g.fillRect(sx, ty + 3, 1, 1);
+  drawShape(g, sx, ty, h.color, ARROW_HOLLOW, ARROW);
   drawTextOutlined(g, button, sx + 6, ty - 2, h.color, INK, 1);
 }
 
 /** The bobbing arrow over a person's player, their number, and their power and stamina bars. */
 function drawPersonMarker(g: CanvasRenderingContext2D, m: Match, h: Human, p: Player, sx: number, sy: number, time: number): void {
   const ty = sy - 22 - (Math.floor(time * 4) % 2);
-  g.fillStyle = INK;
-  g.fillRect(sx - 4, ty - 1, 9, 2);
-  g.fillRect(sx - 3, ty + 1, 7, 1);
-  g.fillRect(sx - 2, ty + 2, 5, 1);
-  g.fillRect(sx - 1, ty + 3, 3, 1);
-  g.fillStyle = h.color;
-  g.fillRect(sx - 3, ty, 7, 1);
-  g.fillRect(sx - 2, ty + 1, 5, 1);
-  g.fillRect(sx - 1, ty + 2, 3, 1);
+  drawShape(g, sx, ty, h.color, ARROW);
   if (m.humans.length > 1) drawTextOutlined(g, String(h.number), sx + 5, ty - 3, h.color, INK, 1);
   const r = m.restart;
   if (m.phase === 'restart' && r?.ready && r.taker === p && Math.floor(time * 3) % 2 === 0) {

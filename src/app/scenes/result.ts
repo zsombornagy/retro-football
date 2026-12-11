@@ -49,8 +49,8 @@ export class ResultScene implements Scene {
     const verdict = home.score === away.score ? "IT'S A DRAW!" : `${(home.score > away.score ? home : away).data.name} WIN!`;
     drawText(g, verdict, VIEW_W / 2, 64, YELLOW, 1, 'center');
     drawText(g, `SPONSOR: ${m.sponsor.name}`, VIEW_W / 2, 76, GREY, 1, 'center', null);
-    drawStatsPanel(g, m, 112);
-    if (this.wait <= 0) this.menu.draw(g, app.t, 198, 12);
-    else drawText(g, '...', VIEW_W / 2, 198, GREY, 1, 'center');
+    drawStatsPanel(g, m, 104);
+    if (this.wait <= 0) this.menu.draw(g, app.t, 210, 10);
+    else drawText(g, '...', VIEW_W / 2, 210, GREY, 1, 'center');
   }
 }

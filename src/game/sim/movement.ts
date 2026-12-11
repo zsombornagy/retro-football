@@ -4,7 +4,7 @@ import { aiControl } from '../ai';
 import { controlHuman } from '../control/human-control';
 import type { Match } from './match';
 import type { Player } from './player';
-import { keepOpponentsBack, walkTakerToSpot } from './restarts';
+import { keepClearOfPenalty, keepOpponentsBack, walkTakerToSpot } from './restarts';
 import { updateSlide } from './touches';
 import { SPRINT, STAMINA_REGAIN } from './tuning';
 
@@ -90,6 +90,7 @@ export function updatePlayers(m: Match, dt: number): void {
   }
   separate(m.players);
   if (r && m.phase === 'restart' && r.type !== 'kickoff') keepOpponentsBack(m, r);
+  if (r && m.phase === 'restart' && r.type === 'penalty') keepClearOfPenalty(m, r);
   attachBall(m);
 }
 

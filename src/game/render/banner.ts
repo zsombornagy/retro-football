@@ -3,7 +3,7 @@ import { VIEW_W } from '../config';
 import type { MatchEvent, RestartType } from '../sim/events';
 import type { Match } from '../sim/match';
 
-const LABELS: Record<RestartType, string> = { throwin: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK', kickoff: 'KICK OFF' };
+const LABELS: Record<RestartType, string> = { throwin: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK', kickoff: 'KICK OFF', freekick: 'FREE KICK', penalty: 'PENALTY!' };
 
 /** The announcements across the top of the screen: "CORNER", "HALF TIME", a bouncing "GOAL!". */
 export class Banner {
@@ -13,6 +13,8 @@ export class Banner {
   private length = 0;
   private big = false;
   private sponsor = false;
+  /** Time left before a free-kick or penalty banner may replace the foul's one. */
+  private keep = 0;
 
   get showing(): boolean {
     return this.t > 0 && !!this.text;
@@ -31,7 +33,16 @@ export class Banner {
         if (e.reason === 'start') this.show(m.cfg.practice ? 'PRACTICE: TRY OUT THE CONTROLS' : `${m.teams[0].data.name} V ${m.teams[1].data.name}`, 2.5);
         else if (e.reason === 'second-half') this.show('SECOND HALF', 1.5);
         break;
+      case 'foul': {
+        const who = e.player.name;
+        const what = e.second ? `SECOND YELLOW: ${who}. OFF!` : e.card === 'red' ? `RED CARD: ${who}` : e.card === 'yellow' ? `YELLOW CARD: ${who}` : 'FOUL!';
+        this.show(e.penalty ? `${what}  PENALTY!` : what, e.card ? 2.6 : 1.4);
+        this.keep = this.t;
+        break;
+      }
       case 'restart':
+        // The foul's banner already says what happened.
+        if (this.keep > 0 && (e.restart === 'freekick' || e.restart === 'penalty')) break;
         this.show(LABELS[e.restart], 1.4);
         break;
       case 'retake':
@@ -56,6 +67,7 @@ export class Banner {
 
   update(dt: number): void {
     this.t -= dt;
+    this.keep -= dt;
   }
 
   draw(g: CanvasRenderingContext2D, m: Match, time: number): void {

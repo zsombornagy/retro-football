@@ -67,6 +67,18 @@ export const CONTROL_SPEED = 400;
 
 // ------------------------------------------------------------ set pieces
 
+// ------------------------------------------------------------ fouls
+
+/** Chance a slide that takes a player from behind wins the ball cleanly anyway. */
+export const BEHIND_CLEAN = 0.8;
+/** Yellow card chances: a foul from behind, and any other foul. */
+export const FOUL_YELLOW_BEHIND = 0.28;
+export const FOUL_YELLOW_OTHER = 0.06;
+/** Chance that bringing down an attacker clean through on goal is a red (otherwise a yellow). */
+export const FOUL_RED_CHANCE = 0.35;
+/** Only a slide into a player this close to the ball is a foul; further away it's just a collision. */
+export const FOUL_BALL_RANGE = 22;
+
 /** Opponents must stand this far from a set piece. */
 export const SET_PIECE_DISTANCE = 40;
 /** A throw-in or corner that goes back out over its own line, untouched, within this many seconds is retaken. */

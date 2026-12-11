@@ -16,7 +16,7 @@ const DIP = 200;
 
 export function updateBall(m: Match, dt: number): void {
   const b = m.ball;
-  if (b.owner) {
+  if (b.owner || b.carried) {
     b.lofted = false;
     return;
   }

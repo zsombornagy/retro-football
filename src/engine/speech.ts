@@ -77,6 +77,10 @@ export class Speaker {
   private seqChat = false;
   private seqStart = 0;
   private safety: ReturnType<typeof setTimeout> | null = null;
+  /** When speech was last cut off. Some browsers drop a line spoken straight after a cut, so wait a moment. */
+  private cutAt = -Infinity;
+  /** That moment, in ms. */
+  cutGap = 120;
   /** The voice whose turn it is next. */
   next: Voice = 0;
   /** Time of the last line, in ms. */
@@ -118,19 +122,25 @@ export class Speaker {
     return this.busy ? this.seqPriority : -1;
   }
 
-  /** Stops chat (see speak's `chat`) if that is what is being said, e.g. when an attack builds. */
+  /**
+   * Ends chat (see speak's `chat`) if that is what is being said, e.g. when an
+   * attack builds. The sentence being spoken is finished, not cut off mid-word;
+   * the rest of the chat is dropped.
+   */
   interruptChat(reason: string): void {
-    if (!this.busy || !this.seqChat) return;
-    this.log?.(`CUT   chat (${reason})`);
-    this.stop();
+    if (!this.seqChat || !this.queue.length) return;
+    this.log?.(`END   chat after this line (${reason})`);
+    this.queue = [];
   }
 
   stop(): void {
+    const talking = !!this.current;
     this.queue = [];
     this.current = null;
     this.caption = null;
     this.clearSafety();
     this.synth?.cancel();
+    if (talking) this.cutAt = performance.now();
   }
 
   /** The other voice from the one whose turn it is. */
@@ -186,6 +196,9 @@ export class Speaker {
         return false;
       }
       this.log?.(`CUT   p${cur} for p${priority}`);
+      // The other commentator jumps in, as if talking over their partner.
+      const speaking = this.caption?.voice;
+      if (speaking !== undefined && lines[0].voice === speaking) lines = lines.map((l) => ({ ...l, voice: l.voice === 0 ? 1 : 0 }));
       this.stop();
     }
     this.seqPriority = priority;
@@ -205,6 +218,11 @@ export class Speaker {
     this.current = null;
     if (!synth) return;
     const now = performance.now();
+    const wait = this.cutAt + this.cutGap - now;
+    if (wait > 0 && this.queue.length) {
+      this.safety = setTimeout(() => this.pump(), wait);
+      return;
+    }
     let q = this.queue.shift();
     while (q && (now > q.deadline || q.line.valid?.() === false)) {
       this.log?.(`SKIP  "${q.line.text}" (${now > q.deadline ? 'too late' : 'no longer true'})`);

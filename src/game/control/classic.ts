@@ -114,6 +114,8 @@ export const classic: ControlScheme = {
       if (r.type === 'kickoff') return `TAP ${kick}: PASS TO START`;
       if (r.type === 'throwin') return `TAP ${kick}: SHORT THROW  HOLD: LONG  ${other}: CALL A MATE`;
       if (r.type === 'corner') return `TAP ${kick}: SHORT PASS  HOLD: CROSS  ${other}: CALL A MATE`;
+      if (r.type === 'freekick') return `AIM, THEN TAP ${kick}: PASS  HOLD: SHOOT  ${other}: HIGH BALL`;
+      if (r.type === 'penalty') return `AIM, THEN HOLD ${kick} TO SHOOT`;
       return '';
     }
     if (m.phase !== 'play') return '';

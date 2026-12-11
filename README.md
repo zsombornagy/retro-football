@@ -17,11 +17,12 @@ A retro, top-down arcade football game that runs in the browser. Up to four peop
 - **Fast arcade football.** It's 11-a-side on a scrolling pitch with tiny pixel players, and **aftertouch** to bend, lift or dip the ball after you kick it.
 - **Two control layouts.** Modern controls take their cues from today's console football games: assisted passing with a target marker, through balls, finesse shots, sprint with stamina, a standing tackle, chasing the ball, calling for runs and teammate pressing. The classic layout does it all with two buttons.
 - **Local multiplayer for 1-4 players.** The keyboard splits into two control sets (WASD and the arrow keys), and any number of gamepads can join. First each person picks Home, Away or "not playing", then each side picks its own team at the same time. You can play solo vs the CPU, brother vs brother, co-op vs the CPU, or 2v2.
-- **Easy to pick up.** Button hints at the bottom of the screen name each player's own keys or pad buttons and change with the situation. Passes go to feet, chipped balls can't be snatched out of the air by opponents, a marker always shows who the change-player button will switch to, and a throw-in or corner that goes straight back out over its own line is simply taken again.
-- **Set pieces with options.** At throw-ins and corners, tap for a short one, hold for a long throw or a cross, or call a teammate over for a quick short pass.
+- **Easy to pick up.** Button hints at the bottom of the screen name each player's own keys or pad buttons and change with the situation. Passes go to feet, chipped balls can't be snatched out of the air by opponents, arrows at every kick-off and a glowing goal on the radar show which way you attack, a marker always shows who the change-player button will switch to, and a throw-in or corner that goes straight back out over its own line is simply taken again.
+- **Set pieces with options.** At throw-ins and corners, tap for a short one, hold for a long throw or a cross, or call a teammate over for a quick short pass. A ball that goes out keeps rolling, then is thrown back to the taker.
+- **A referee, fouls and cards.** The referee runs around following play, goes over to fouls and holds up the card. Sliding into a player without getting the ball, or from behind, is a foul: a free kick, or a penalty in the box. Free kicks and penalties have an aim line. Fouls from behind are often a yellow, bringing down someone clean through on goal can be a red, and a second yellow is a red too. A sent-off player leaves, and the team plays on with ten.
 - **CPU opponents with three difficulty levels.** Teammates run into space, press, slide-tackle, cross from the wing and make keeper saves (and fumbles). The CPU is tuned to feel fair: a sprinting person is faster than any CPU player, and the CPU gets fewer goes at taking the ball off you.
-- **Full match flow.** Kick-offs, throw-ins, corners, goal kicks, added time at the end of each half (more after goals, and the referee lets an attack in the box finish), half time with a change of ends, and a full-time result screen.
-- **Match stats.** Possession, shots, shots on target, passes and pass accuracy, tackles won and corners, with the goal scorers and their minutes. They are on the pause screen and the full-time screen.
+- **Full match flow.** Kick-offs, throw-ins, corners, goal kicks, free kicks, penalties, added time at the end of each half (more after goals, and the referee lets an attack in the box finish), half time with a change of ends, and a full-time result screen.
+- **Match stats.** Possession, shots, shots on target, passes and pass accuracy, tackles won, corners, fouls and cards, with the goal scorers and their minutes. They are on the pause screen and the full-time screen.
 - **Practice mode.** Your team against nobody but a keeper, with no clock and the button hints always on. The ball always comes back to you, so you can try every control in peace.
 - **Commentators.** Two commentators talk through the match using the browser's text-to-speech. They name players on the ball and call passes, crosses, through balls, shots, headers, saves, goals with the scorer and what it means for the score, the clock and possession. Lines carry a mood (an excited, drawn-out "Goal!", a deflated miss) using pitch and speed, big moments are shared between the two voices, lines that can't be said in time are dropped rather than said late, and quiet spells get chat and about 60 jokes. Every kind of line is dealt like a shuffled deck, so nothing repeats until the rest have been used, and no joke is told twice in a match. What they say can also be shown as subtitles, above the button hints. The script lives in `src/game/audio/commentary/lines.ts`. Commentary and subtitles can each be switched off in Options.
 - **Made-up sponsors** like Byte Burger, Turbo Socks and Noodle Net on the advertising boards, with a half-time "brought to you by" spot.
@@ -29,7 +30,7 @@ A retro, top-down arcade football game that runs in the browser. Up to four peop
 - **Retro visuals with some polish.** Outlined pixel players with run, slide, dive and celebration animations, a mowed pitch with worn goalmouths, a crowd that jumps when you score, plus grass flying off kicks, ball trails, net ripples, confetti, camera flashes and screen shake.
 - **Original chiptune music.** A menu theme and a full-time fanfare, played by a small step sequencer (two pulse-wave voices, a triangle bass and noise drums). It can be switched off separately from the sound effects.
 - **No asset files.** Every sprite is drawn in code, the pixel font is a hand-made 3×5 bitmap, and all music and sound (kicks, whistle, crowd) is synthesised with the Web Audio API.
-- **Lightweight.** About 40 KB gzipped with no runtime dependencies. It renders at 320×240 and scales up with crisp pixels, so it runs well on older laptops.
+- **Lightweight.** About 50 KB gzipped with no runtime dependencies. It renders at 320×240 and scales up with crisp pixels, so it runs well on older laptops.
 
 ## Controls
 
@@ -160,7 +161,9 @@ src/
       kicks.ts  passing.ts         every way to kick the ball, and pass targeting
       touches.ts          first touch, headers, keeper handling, tackles and steals
       referee.ts          ball out of play, goals, chances
-      restarts.ts  flow.ts         set pieces, kick-offs, added time, half time, full time
+      restarts.ts  flow.ts         set pieces (ball thrown back), kick-offs, added time, half time, full time
+      fouls.ts            fouls from slide tackles, cards, send-offs, free kicks and penalties
+      official.ts         the referee as a figure on the pitch: follows play, shows cards
     ai/                   index (mode select), outfield, keeper, positioning, set-pieces
     control/              schemes, modern, classic, keymaps, human-control, switching, set-pieces
     render/               match-renderer (the passes), stadium, sprites, actors, camera,
@@ -209,7 +212,8 @@ Inside `Match.step()` the order matters, and is written out in one place:
 | 3 | Retake window | `sim/restarts.ts` | A throw-in or corner that goes straight back out over its own line is taken again |
 | 4 | Chasers | `ai/positioning.ts` | Picks the one player per team who goes for the ball |
 | 5 | Set piece | `sim/restarts.ts` | Walks the taker to the spot, keeps opponents back, lets the CPU take it |
-| 6 | Players | `sim/movement.ts` → `ai/`, `control/` | CPU decisions or a person's stick and buttons, then acceleration towards each player's desired velocity |
+| 6 | Players | `sim/movement.ts` → `ai/`, `control/` | CPU decisions or a person's stick and buttons, then acceleration towards each player's desired velocity. Slide tackles may foul (`sim/fouls.ts`) |
+| 6b | Send-offs, referee | `sim/fouls.ts`, `sim/official.ts` | Red-carded players leave; the referee moves |
 | 7 | Ball | `sim/ball-physics.ts` | Aftertouch, curl, flight, bounces |
 | 8 | Touches | `sim/touches.ts` | Who gets the ball, headers, saves, tackles |
 | 9 | Referee | `sim/referee.ts` | Out of play, goals, near misses |
@@ -233,7 +237,7 @@ stateDiagram-v2
   break --> [*]: full time (phase "over")
 ```
 
-The phase lives on `Match.phase`. At 45 minutes the fourth official's board goes up (`addedtime`): one to three minutes, plus one per goal in the half, a little more in the second half. The clock reads `45+1'`, and the whistle waits up to a minute and a half of match time while the ball is live in a penalty area.
+The phase lives on `Match.phase`. Restarts are kick-offs, throw-ins, corners, goal kicks, free kicks and penalties. At a penalty everyone but the taker and the keeper waits outside the box. At 45 minutes the fourth official's board goes up (`addedtime`): one to three minutes, plus one per goal in the half, a little more in the second half. The clock reads `45+1'`, and the whistle waits up to a minute and a half of match time while the ball is live in a penalty area.
 
 In **practice** (`MatchConfig.practice`) the away side is only a keeper and there is no clock. Restarts the keeper-only side can't take go to the home side instead.
 
@@ -254,7 +258,7 @@ Events are queued during a step and delivered together at the end of it, so a li
 | Group | Events |
 | --- | --- |
 | Ball contact | `kick` `bounce` `deflect` `post` `challenge` `tackle` `save` |
-| Play by play | `possess` `pass` `through` `lob` `shot` `header` `chance` `miss` `call` |
+| Play by play | `possess` `pass` `through` `lob` `shot` `header` `chance` `miss` `call` `foul` |
 | Match flow | `kickoff` `restart` `retake` `goal` `addedtime` `halftime` `fulltime` |
 
 ```mermaid

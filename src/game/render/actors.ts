@@ -1,4 +1,6 @@
+import type { Kit } from '../../data/teams';
 import type { Ball } from '../sim/ball';
+import type { Official } from '../sim/official';
 import type { Match } from '../sim/match';
 import type { Player } from '../sim/player';
 import { drawShadow, drawSprite, facingOf, getSprite, type Pose } from './sprites';
@@ -34,6 +36,30 @@ export function drawPlayerShadow(g: CanvasRenderingContext2D, p: Player, sx: num
 export function drawPlayer(g: CanvasRenderingContext2D, m: Match, p: Player, sx: number, sy: number, time: number): void {
   const { pose, frame, lift, facing } = poseOf(m, p, time);
   drawSprite(g, getSprite(p.team.kit, p.look, p.isGK, facing, pose, frame), sx, sy - lift);
+}
+
+/** The referee's all-black kit. */
+const REF_KIT: Kit = { shirt: '#1c1c24', shirt2: '#1c1c24', pattern: 'plain', shorts: '#1c1c24', socks: '#1c1c24', gk: '#1c1c24' };
+const CARD_COLORS = { yellow: '#ffd800', red: '#e8202a' } as const;
+
+export function drawOfficialShadow(g: CanvasRenderingContext2D, sx: number, sy: number): void {
+  drawShadow(g, sx, sy, 7);
+}
+
+/** The referee: a running figure in black, holding a card up high when he shows one. */
+export function drawOfficial(g: CanvasRenderingContext2D, o: Official, sx: number, sy: number): void {
+  const frame = Math.hypot(o.vx, o.vy) > 10 ? Math.floor(o.anim * 2) % 4 : 0;
+  drawSprite(g, getSprite(REF_KIT, o.look, false, facingOf(o.fx, o.fy), 'run', frame), sx, sy);
+  if (o.card && o.showing) {
+    // Arm up, card high.
+    g.fillStyle = '#10161e';
+    g.fillRect(sx + 3, sy - 27, 5, 7);
+    g.fillRect(sx + 4, sy - 20, 2, 5);
+    g.fillStyle = CARD_COLORS[o.card];
+    g.fillRect(sx + 4, sy - 26, 3, 5);
+    g.fillStyle = o.look.skin;
+    g.fillRect(sx + 4, sy - 21, 1, 5);
+  }
 }
 
 /** The ball's shadow shrinks and fades as the ball rises. */

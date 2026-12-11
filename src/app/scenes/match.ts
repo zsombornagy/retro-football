@@ -92,9 +92,9 @@ export class MatchScene implements Scene {
         drawText(g, 'PAUSED', VIEW_W / 2, 70, YELLOW, 3, 'center');
         this.pauseMenu.draw(g, this.app.t, 110, 14);
       } else {
-        drawText(g, 'PAUSED', VIEW_W / 2, 24, YELLOW, 3, 'center');
-        this.pauseMenu.draw(g, this.app.t, 56, 13);
-        drawStatsPanel(g, this.match, 114);
+        drawText(g, 'PAUSED', VIEW_W / 2, 18, YELLOW, 3, 'center');
+        this.pauseMenu.draw(g, this.app.t, 46, 12);
+        drawStatsPanel(g, this.match, 96);
       }
       drawText(g, __BUILD_INFO__, VIEW_W - 3, VIEW_H - 8, '#5a6075', 1, 'right', null);
     }

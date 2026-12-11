@@ -38,6 +38,8 @@ flowchart LR
 - Action (2 or more) also cuts in when the current talk has gone on for over 2.5 s. A goal's lines only give way to another big moment.
 - Everything else is dropped.
 
+**Handing over, not cutting off.** When a sequence cuts in, it starts with the commentator who *wasn't* talking, so it sounds like the partner jumping in. Browser speech can only say one line at a time, so they can't truly talk over each other. That needs audio files (see below). Chat that gives way to an attack finishes its sentence first, and only the rest of it is dropped. After a cut, the next line waits 120 ms, because some browsers silently drop a line spoken straight after a cancel. That was one cause of the commentary going quiet for no reason.
+
 **Every line has a shelf life.** If a line can't start in time it is skipped. Play-by-play goes stale fast (`MAX_AGE` in `commentator.ts`): a shot call lasts 0.6 s, a corner 2.5 s, everything else 1.5 s.
 
 **Follow-ups must still be true.** In a sequence ("Great save!" → "That keeper is having a great game"), each later line is checked just before it starts. It's skipped if a goal has gone in since, or, for chat, if an attack has started.
@@ -48,7 +50,7 @@ flowchart LR
 
 - Every kind of line is a shuffled deck, and no line repeats until the rest of its deck is used. Jokes are never told twice in a match.
 - A player isn't named again in routine calls (possession, passes, tackles…) within 6 match seconds. A name-free line is used instead, or nothing.
-- Chat topics with a "fact" in them (stats, possession, sponsor, tactics) rest for 60 match seconds between mentions.
+- Chat topics with a "fact" in them (stats, possession, tactics) rest for 60 match seconds between mentions. The sponsor rests for 150, and every mention counts: the welcome, half time and chat.
 
 **Moods.** Each line carries a mood (calm, tense, excited, scream, sad), which becomes pitch, speed and volume. Two voices take turns. When the browser has only one voice (common on Windows), the two commentators get clearly different pitch and pace.
 
@@ -96,3 +98,4 @@ The plan is to be happy with the script and timing first, then swap the voice. T
 - Scores, team names and minute calls are a small closed set, so they can be pre-rendered in full.
 - Preload what's likely next: goal calls, today's 22 names, set-piece calls. Keep the rest compressed and load it on demand.
 - Real clip lengths replace the speaker's current guesses at how long a line takes. That makes the cut-in and shelf-life rules exact.
+- With audio clips the two commentators can overlap: the interrupting voice starts while the other fades out over a few hundred milliseconds, as on TV.

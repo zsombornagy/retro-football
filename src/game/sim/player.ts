@@ -54,6 +54,10 @@ export class Player {
   name = '';
   /** Time left on a forward run asked for by a person ("make a run"). */
   runT = 0;
+  /** Shown a yellow card: another one is a red. */
+  booked = false;
+  /** Got to the ball during the current slide tackle (anyone they hit afterwards is fair). */
+  slideWon = false;
   /** Time left pressing the ball, asked for by a person (team press). */
   pressT = 0;
   /**

@@ -115,8 +115,11 @@ export function setupKickoff(m: Match, team: Team, reason: 'start' | 'second-hal
     }
   }
   // The taker stands at the centre spot, facing his strike partner for an easy first pass.
-  const taker = team.players[9];
-  const partner = team.players[10];
+  // The two forwards (or whoever is left up front after a red card).
+  const front = [...team.outfield].sort((a, b) => team.ahead(b.y, a.y));
+  const fwds = team.outfield.filter((p) => p.role === 'FWD');
+  const taker = fwds[0] ?? front[0];
+  const partner = fwds[1] ?? front.find((p) => p !== taker)!;
   partner.y = team.worldY(0.47);
   const [fx, fy] = norm(partner.x - CX, partner.y - CY);
   taker.x = CX - fx * 5;
@@ -127,7 +130,7 @@ export function setupKickoff(m: Match, team: Team, reason: 'start' | 'second-hal
   m.ball.place(CX, CY);
   m.ball.owner = taker;
   for (const t of m.teams) assignHumansForKickoff(t, t === team ? taker : null);
-  m.restart = { type: 'kickoff', team, x: CX, y: CY, fx, fy, taker, ready: true, t: 0, readyT: 0, aiDelay: 1.2, called: null };
+  m.restart = { type: 'kickoff', team, x: CX, y: CY, fx, fy, taker, ready: true, t: 0, readyT: 0, aiDelay: 1.2, called: null, ballHome: true, toss: null };
   m.phase = 'restart';
   m.retake = null;
   m.emit({ type: 'kickoff', team, reason });
