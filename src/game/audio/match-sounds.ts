@@ -44,6 +44,8 @@ export class MatchSounds {
         sfx.post();
         break;
       case 'challenge':
+        sfx.swish();
+        break;
       case 'tackle':
         sfx.tackle();
         break;

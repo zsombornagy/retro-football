@@ -9,7 +9,7 @@ import type { Look } from '../sim/player';
  */
 
 export type Facing = 'front' | 'back' | 'left' | 'right';
-export type Pose = 'run' | 'cheer' | 'hold' | 'slide' | 'dive';
+export type Pose = 'run' | 'cheer' | 'hold' | 'slide' | 'dive' | 'lunge';
 
 export interface Sprite {
   c: HTMLCanvasElement;
@@ -92,6 +92,22 @@ function shirtPattern(px: Px, col: Colors, x0: number, y0: number, w: number): v
 
 /** Facing the camera (front) or away from it (back). Feet at (0, 0). */
 function drawFrontBack(px: Px, col: Colors, back: boolean, pose: Pose, frame: number): void {
+  if (pose === 'lunge') {
+    // Crouched, legs wide, one foot stretched out to the side to block.
+    px(col.socks, -5, -3, 3, 2);
+    px(col.skin, -6, -3, 1, 1);
+    px(col.socks, 2, -3, 2, 3);
+    px(col.shorts, -2, -5, 5, 2);
+    shirtPattern(px, col, -2, -9, 5);
+    px(col.shirt, -3, -9, 1, 2);
+    px(col.shirt, 3, -9, 1, 2);
+    px(col.hands, -4, -8, 1, 1);
+    px(col.hands, 4, -8, 1, 1);
+    px(back ? col.hair : col.skin, -1, -12, 3, 3);
+    px(col.hair, -1, -13, 3, 1);
+    if (back) px(col.hair, -1, -12, 3, 2);
+    return;
+  }
   const lUp = frame === 1 ? 1 : 0;
   const rUp = frame === 3 ? 1 : 0;
   const jump = pose === 'cheer' && frame % 2 === 1 ? -2 : 0;
@@ -126,6 +142,22 @@ function drawFrontBack(px: Px, col: Colors, back: boolean, pose: Pose, frame: nu
 function drawSide(px: Px, col: Colors, s: number, pose: Pose, frame: number): void {
   const X = (x: number, w = 1) => (s > 0 ? x : -x - w + 1);
   const p: Px = (color, x, y, w = 1, h = 1) => px(color, X(x, w), y, w, h);
+  if (pose === 'lunge') {
+    // Low, leaning in, front leg stretched out along the ground, back leg bent behind.
+    p(shade(col.socks), -4, -3, 3, 2);
+    p(col.skin, -1, -3, 1, 1);
+    p(col.shorts, -2, -5, 4, 2);
+    p(col.socks, 2, -2, 4, 2);
+    p(col.skin, 6, -2, 1, 1);
+    shirtPattern((c, x, y, w, h) => p(c, x, y, w, h), col, -1, -9, 4);
+    p(shade(col.shirt), -2, -8, 1, 2);
+    p(col.hands, -3, -7, 1, 1);
+    p(col.skin, 0, -12, 3, 3);
+    p(col.skin, 3, -11, 1, 1);
+    p(col.hair, 0, -13, 3, 1);
+    p(col.hair, -1, -13, 1, 3);
+    return;
+  }
   // Legs: standing together, or scissoring forward and back when running.
   const stride = [0, 1, 0, -1][frame] ?? 0;
   const near = stride === 0 ? -1 : stride > 0 ? 1 : -2; // nearer leg (full colour)
@@ -217,6 +249,7 @@ export function warmSprites(kit: Kit, look: Look, keeper: boolean): void {
       getSprite(kit, look, keeper, f, 'cheer', fr);
     }
     getSprite(kit, look, keeper, f, 'hold', 0);
+    getSprite(kit, look, keeper, f, 'lunge', 0);
     getSprite(kit, look, keeper, f, 'slide', 0);
     getSprite(kit, look, keeper, f, 'dive', 0);
   }

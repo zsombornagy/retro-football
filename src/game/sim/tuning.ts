@@ -70,6 +70,12 @@ export const CONTROL_SPEED = 400;
 // ------------------------------------------------------------ fouls
 
 /** Chance a slide that takes a player from behind wins the ball cleanly anyway. */
+/** Standing tackle: burst speed, how long the burst lasts, then the stumble after it. */
+export const LUNGE_SPEED = 260;
+export const LUNGE_TIME = 0.2;
+export const LUNGE_RECOVER = 0.18;
+/** Chance a lunge that reaches the ball wins it. */
+export const LUNGE_WIN = 0.65;
 export const BEHIND_CLEAN = 0.8;
 /** Yellow card chances: a foul from behind, and any other foul. */
 export const FOUL_YELLOW_BEHIND = 0.28;

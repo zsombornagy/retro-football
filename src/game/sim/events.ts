@@ -16,6 +16,8 @@ export type MatchEvent =
   | { type: 'deflect'; x: number; y: number; player: Player }
   | { type: 'post'; x: number; y: number; speed: number }
   | { type: 'challenge'; x: number; y: number; player: Player }
+  /** A standing tackle that didn't get the ball. */
+  | { type: 'whiff'; x: number; y: number; player: Player }
   | { type: 'tackle'; x: number; y: number; player: Player; other?: Player }
   | { type: 'save'; x: number; y: number; speed: number; player: Player; caught: boolean }
   // Play by play.

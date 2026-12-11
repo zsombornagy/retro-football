@@ -26,6 +26,11 @@ class SoundEffects {
     audio.tone(120, 0.05, 'sine', Math.min(0.3, speed / 700), 0, 60);
   }
 
+  /** A leg swung in: a short airy swish. */
+  swish(): void {
+    audio.burst(0.06, 0.12, 2200);
+  }
+
   tackle(): void {
     audio.burst(0.09, 0.3, 700);
   }

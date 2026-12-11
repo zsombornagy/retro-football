@@ -5,7 +5,7 @@ import { controlHuman } from '../control/human-control';
 import type { Match } from './match';
 import type { Player } from './player';
 import { keepClearOfPenalty, keepOpponentsBack, walkTakerToSpot } from './restarts';
-import { updateSlide } from './touches';
+import { updateLunge, updateSlide } from './touches';
 import { SPRINT, STAMINA_REGAIN } from './tuning';
 
 /**
@@ -53,6 +53,8 @@ export function updatePlayers(m: Match, dt: number): void {
     if (!p.human?.sprinting) p.stamina = Math.min(1, p.stamina + STAMINA_REGAIN * dt);
     if (p.state === 'slide') {
       updateSlide(m, p, dt);
+    } else if (p.state === 'lunge') {
+      updateLunge(m, p, dt);
     } else if (p.state === 'dive' || p.state === 'down') {
       p.stateT -= dt;
       const f = Math.exp(-4 * dt);

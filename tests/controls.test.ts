@@ -75,6 +75,7 @@ describe('modern controls', () => {
       m.ball.place(o.x, o.y + 4);
       m.ball.owner = o;
       tap(m, d, 'b');
+      for (let i = 0; i < 30 && me.state === 'lunge'; i++) m.step(STEP);
       if (m.ball.owner === me) won++;
     }
     expect(won).toBeGreaterThan(10);

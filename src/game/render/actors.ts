@@ -19,6 +19,7 @@ function poseOf(m: Match, p: Player, time: number): { pose: Pose; frame: number;
   if (p.state === 'dive' || p.state === 'down') {
     return { pose: 'dive', frame: 0, lift: p.state === 'dive' ? 4 : 0, facing: p.fx < 0 ? 'left' : 'right' };
   }
+  if (p.state === 'lunge') return { pose: 'lunge', frame: 0, lift: 0, facing };
   if (p.holding && m.ball.owner === p) return { pose: 'hold', frame: 0, lift: 0, facing };
   if (m.phase === 'goal' && m.scorer === p.team) {
     facing = 'front';

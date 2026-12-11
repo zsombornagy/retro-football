@@ -4,8 +4,12 @@ import type { Human } from './human';
 import type { CpuProfile } from './tuning';
 
 export type Role = 'GK' | 'DEF' | 'MID' | 'FWD';
-/** run: normal control. slide: sliding tackle. dive: keeper diving. down: on the floor, getting up. */
-export type PlayerState = 'run' | 'slide' | 'down' | 'dive';
+/**
+ * run: normal control. slide: sliding tackle. lunge: standing tackle (a quick
+ * step in with a leg out, then a moment to recover). dive: keeper diving.
+ * down: on the floor, getting up.
+ */
+export type PlayerState = 'run' | 'slide' | 'lunge' | 'down' | 'dive';
 
 /**
  * A place in the formation, in the team's own frame: lat is across the pitch
@@ -58,6 +62,8 @@ export class Player {
   booked = false;
   /** Got to the ball during the current slide tackle (anyone they hit afterwards is fair). */
   slideWon = false;
+  /** The current lunge has already reached the ball (won it or not): one go per lunge. */
+  lungeDone = false;
   /** Time left pressing the ball, asked for by a person (team press). */
   pressT = 0;
   /**

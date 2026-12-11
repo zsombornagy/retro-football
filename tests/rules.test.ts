@@ -173,3 +173,60 @@ describe('the referee', () => {
     expect(Math.hypot(m.official.x - fx, m.official.y - fy)).toBeLessThan(40);
   });
 });
+
+describe('the standing tackle', () => {
+  function facing(seed: number, gap: number) {
+    const { m } = setupHuman('modern', seed);
+    const [home, away] = m.teams;
+    const p = home.players[6];
+    const o = away.players[6];
+    for (const q of m.players) if (q !== p && q !== o && !q.isGK) q.x = 20;
+    assignHuman(m.humans[0], p);
+    o.x = p.x = CX;
+    p.y = 400;
+    o.y = 400 + gap;
+    p.fx = 0;
+    p.fy = 1;
+    o.fx = 0;
+    o.fy = -1;
+    m.ball.place(o.x, o.y - 4);
+    m.ball.owner = o;
+    return { m, p, o };
+  }
+
+  it('is a visible step in: a burst forward, then a moment to recover', async () => {
+    const { standingTackle } = await import('../src/game/sim/touches');
+    const { m, p } = facing(6, 200); // nobody in reach: a clean miss
+    const events: MatchEvent[] = [];
+    m.on((e) => events.push(e));
+    const y0 = p.y;
+    standingTackle(m, p, m.humans[0]);
+    expect(p.state).toBe('lunge');
+    let steps = 0;
+    while (p.state === 'lunge' && steps < 120) {
+      m.step(STEP);
+      steps++;
+    }
+    expect(p.y - y0).toBeGreaterThan(20); // a real step, not a twitch
+    expect(steps).toBeGreaterThan(15); // and it takes a moment
+    expect(events.some((e) => e.type === 'whiff')).toBe(true);
+  });
+
+  it('reaching the ball either wins it or whiffs, once per lunge', async () => {
+    const { standingTackle } = await import('../src/game/sim/touches');
+    let won = 0;
+    let missed = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const { m, p } = facing(seed, 22);
+      const events: MatchEvent[] = [];
+      m.on((e) => events.push(e));
+      standingTackle(m, p, m.humans[0]);
+      for (let i = 0; i < 30 && p.state === 'lunge'; i++) m.step(STEP);
+      if (events.some((e) => e.type === 'tackle' && e.player === p)) won++;
+      else if (events.some((e) => e.type === 'whiff')) missed++;
+      expect(events.filter((e) => e.type === 'whiff').length).toBeLessThanOrEqual(1);
+    }
+    expect(won).toBeGreaterThan(8);
+    expect(missed).toBeGreaterThan(2);
+  });
+});

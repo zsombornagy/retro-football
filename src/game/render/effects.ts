@@ -44,6 +44,9 @@ export class Effects {
     if (dt === 0) return;
 
     for (const p of m.players) {
+      if (p.state === 'lunge' && Math.hypot(p.vx, p.vy) > 120 && fxRng.chance(0.6)) {
+        this.spawn(p.x - p.fx * 3, p.y - p.fy * 2, 0, rand(-20, 20), rand(-20, 20), rand(10, 30), 0.3, pick(DUST), 1);
+      }
       if (p.state === 'slide' && fxRng.chance(0.7)) {
         this.spawn(p.x - p.fx * 4, p.y - p.fy * 3, 0, rand(-25, 25), rand(-25, 25), rand(10, 40), 0.4, pick(DUST), 1);
       }
@@ -117,6 +120,10 @@ export class Effects {
       }
       case 'tackle':
         for (let i = 0; i < 8; i++) this.spawn(e.x, e.y, 1, rand(-50, 50), rand(-50, 50), rand(20, 60), 0.45, pick(DUST), 1);
+        break;
+      case 'whiff':
+        // A little kicked-up turf where the foot missed.
+        for (let i = 0; i < 4; i++) this.spawn(e.x, e.y, 0, rand(-30, 30), rand(-30, 30), rand(20, 50), 0.35, pick(GRASS), 1);
         break;
       case 'bounce':
         if (e.speed > 200) for (let i = 0; i < 2; i++) this.spawn(e.x, e.y, 0, rand(-30, 30), rand(-30, 30), rand(20, 50), 0.3, pick(GRASS), 1);

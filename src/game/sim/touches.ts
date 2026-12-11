@@ -7,7 +7,7 @@ import { aimAssist } from './passing';
 import type { Player } from './player';
 import { inBox } from './referee';
 import { commitFoul } from './fouls';
-import { BEHIND_CLEAN, CONTROL_SPEED, FOUL_BALL_RANGE, REACH_CPU, REACH_HUMAN, REACH_RECEIVER, TRAP_SPEED } from './tuning';
+import { BEHIND_CLEAN, CONTROL_SPEED, FOUL_BALL_RANGE, LUNGE_RECOVER, LUNGE_SPEED, LUNGE_TIME, LUNGE_WIN, REACH_CPU, REACH_HUMAN, REACH_RECEIVER, TRAP_SPEED } from './tuning';
 
 /**
  * Touches: who gets to a loose ball and what happens when they do (control,
@@ -235,18 +235,60 @@ export function updateSlide(m: Match, p: Player, dt: number): void {
   }
 }
 
-/** A person's standing tackle: a lunge at the ball carrier, then a short wait before the next. */
+/**
+ * A person's standing tackle: a quick step in at the ball with a leg out. If
+ * the foot reaches the ball it may win it; either way the player then needs a
+ * moment to recover, so a miss costs something and is easy to see.
+ */
 export function standingTackle(m: Match, p: Player, h: Human): void {
   if (h.tackleCooldown > 0) return;
-  h.tackleCooldown = 0.6;
   const b = m.ball;
   const o = b.owner;
   if (!o || o.holding) return;
-  const [nx, ny] = norm(b.x - p.x, b.y - p.y);
-  p.vx = nx * 170;
-  p.vy = ny * 170;
+  h.tackleCooldown = 0.6;
+  // Aim a little ahead of where the ball is going.
+  const [nx, ny] = norm(b.x + b.vx * 0.1 - p.x, b.y + b.vy * 0.1 - p.y);
+  p.state = 'lunge';
+  p.stateT = LUNGE_TIME + LUNGE_RECOVER;
+  p.lungeDone = false;
   p.fx = nx;
   p.fy = ny;
-  if (dist(p.x, p.y, b.x, b.y) < 18 && m.rng.chance(0.6)) winBall(m, p, o);
-  else m.emit({ type: 'challenge', x: p.x, y: p.y, player: p });
+  p.vx = nx * LUNGE_SPEED;
+  p.vy = ny * LUNGE_SPEED;
+  m.emit({ type: 'challenge', x: p.x, y: p.y, player: p });
+  // Already close enough to touch it: the foot gets there straight away.
+  updateLunge(m, p, 0);
+}
+
+/** During a lunge: no steering; the stretched foot gets one go at the ball. */
+export function updateLunge(m: Match, p: Player, dt: number): void {
+  p.stateT -= dt;
+  const bursting = p.stateT > LUNGE_RECOVER;
+  const f = Math.exp((bursting ? -4 : -14) * dt);
+  p.vx *= f;
+  p.vy *= f;
+  const b = m.ball;
+  const reach = dist(p.x + p.fx * 7, p.y + p.fy * 7, b.x, b.y) < 9 && b.z < 6;
+  if (bursting && !p.lungeDone && reach && m.phase === 'play' && p.kickCooldown <= 0) {
+    const o = b.owner;
+    if (o && o.team !== p.team && !o.holding) {
+      p.lungeDone = true;
+      if (m.rng.chance(LUNGE_WIN * (p.team.pace / o.team.pace))) {
+        p.state = 'run';
+        winBall(m, p, o);
+        return;
+      }
+      m.emit({ type: 'whiff', x: b.x, y: b.y, player: p });
+    } else if (!o) {
+      // Poked a loose ball: it's his.
+      p.lungeDone = true;
+      p.state = 'run';
+      control(m, p);
+      return;
+    }
+  }
+  if (p.stateT <= 0) {
+    if (!p.lungeDone) m.emit({ type: 'whiff', x: p.x + p.fx * 7, y: p.y + p.fy * 7, player: p });
+    p.state = 'run';
+  }
 }
