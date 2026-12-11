@@ -3,7 +3,8 @@ import type { Device } from '../../engine/input';
 import type { Scene } from '../../engine/scene';
 import { sfx } from '../../game/audio/sfx';
 import { music } from '../../game/audio/tunes';
-import { HUMAN_COLORS, VIEW_W } from '../../game/config';
+import { VIEW_W } from '../../game/config';
+import { personColors } from '../../game/sim/person-colors';
 import type { HumanSetup } from '../../game/sim/match';
 import { CPU_LEVELS } from '../../game/sim/tuning';
 import { TEAMS, awayKit, homeKit } from '../../data/teams';
@@ -96,6 +97,8 @@ export class TeamSelectScene implements Scene {
     const hk = homeKit(TEAMS[st.home]);
     const kits = [hk, awayKit(TEAMS[st.away], hk)];
     const blink = Math.floor(app.t * 3) % 2 === 0;
+    // The colours people's markers will have in the match.
+    const colors = personColors(players.map((d) => this.teamSide(d)), [kits[0], kits[1]]);
     ([0, 1] as const).forEach((s) => {
       const x = PANEL_X[s];
       const team = TEAMS[s === 0 ? st.home : st.away];
@@ -123,7 +126,7 @@ export class TeamSelectScene implements Scene {
         const idx = players.indexOf(d);
         const y = 118 + i * 11;
         const ok = this.ready.has(d.id);
-        drawText(g, `P${idx + 1}`, x - 50, y, HUMAN_COLORS[idx % HUMAN_COLORS.length]);
+        drawText(g, `P${idx + 1}`, x - 50, y, colors[idx] ?? '#ffffff');
         drawText(g, ok ? 'READY!' : `${app.input.label(d, app.scheme.primary.button)}: READY`, x + 50, y, ok ? '#7dff6a' : '#ffffff', 1, 'right');
       });
     });

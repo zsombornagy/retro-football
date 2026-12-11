@@ -160,7 +160,7 @@ function drawSwitchTarget(g: CanvasRenderingContext2D, h: Human, sx: number, sy:
 function drawPersonMarker(g: CanvasRenderingContext2D, m: Match, h: Human, p: Player, sx: number, sy: number, time: number): void {
   const ty = sy - 22 - (Math.floor(time * 4) % 2);
   drawShape(g, sx, ty, h.color, ARROW);
-  if (m.humans.length > 1) drawTextOutlined(g, String(h.number), sx + 5, ty - 3, h.color, INK, 1);
+  if (m.humans.length > 1) drawTextOutlined(g, `P${h.number}`, sx + 6, ty - 3, h.color, INK, 1);
   const r = m.restart;
   if (m.phase === 'restart' && r?.ready && r.taker === p && Math.floor(time * 3) % 2 === 0) {
     drawTextOutlined(g, TAKE[r.type], sx, ty - 9, '#ffffff', INK, 1, 'center');

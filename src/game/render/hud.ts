@@ -91,9 +91,20 @@ export function drawRadar(g: CanvasRenderingContext2D, m: Match, time: number): 
     }
   }
   for (const p of m.players) {
-    g.fillStyle = p.human ? p.human.color : p.team.kit.shirt;
-    const s = p.human ? 2 : 1;
-    g.fillRect(Math.round(x0 + p.x * sx), Math.round(y0 + p.y * sy), s, s);
+    if (p.human) continue;
+    g.fillStyle = p.team.kit.shirt;
+    g.fillRect(Math.round(x0 + p.x * sx), Math.round(y0 + p.y * sy), 1, 1);
+  }
+  // People on top: a bigger dot in their marker colour with a dark edge.
+  for (const h of m.humans) {
+    const p = h.player;
+    if (!p) continue;
+    const px = Math.round(x0 + p.x * sx);
+    const py = Math.round(y0 + p.y * sy);
+    g.fillStyle = '#10141f';
+    g.fillRect(px - 1, py - 1, 4, 4);
+    g.fillStyle = h.color;
+    g.fillRect(px, py, 2, 2);
   }
   if (Math.floor(time * 6) % 2) {
     g.fillStyle = '#ffffff';

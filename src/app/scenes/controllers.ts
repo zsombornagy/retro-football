@@ -2,7 +2,7 @@ import { drawText } from '../../engine/font';
 import type { Scene } from '../../engine/scene';
 import { sfx } from '../../game/audio/sfx';
 import { music } from '../../game/audio/tunes';
-import { HUMAN_COLORS, VIEW_W } from '../../game/config';
+import { VIEW_W } from '../../game/config';
 import type { App } from '../app';
 import type { Side } from '../settings';
 import { GREY, YELLOW, drawBackdrop } from '../ui';
@@ -55,7 +55,8 @@ export class ControllersScene implements Scene {
       const x = COL_X[side];
       const y = 52 + i * 21;
       const idx = playing.indexOf(d);
-      const color = idx >= 0 ? HUMAN_COLORS[idx % HUMAN_COLORS.length] : '#5a6075';
+      // Marker colours follow the team, chosen on the next screen.
+      const color = idx >= 0 ? '#ffffff' : '#5a6075';
       g.fillStyle = 'rgba(0,0,0,0.5)';
       g.fillRect(x - 44, y - 4, 88, 19);
       g.fillStyle = color;

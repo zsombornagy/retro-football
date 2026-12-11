@@ -3,7 +3,7 @@ import { Rng } from '../../engine/rng';
 import { awayKit, homeKit, type TeamData } from '../../data/teams';
 import { squadOf } from '../../data/squads';
 import { SPONSORS, type Sponsor } from '../../data/sponsors';
-import { HUMAN_COLORS } from '../config';
+import { personColors } from './person-colors';
 import { assignChasers } from '../ai/positioning';
 import { SCHEMES, type ControlScheme, type SchemeId } from '../control/schemes';
 import { updateHumans } from '../control/human-control';
@@ -171,9 +171,10 @@ export class Match {
         this.players.push(p);
       });
     }
+    const colors = personColors(cfg.humans.map((hs) => hs.side), [this.teams[0].kit, this.teams[1].kit]);
     cfg.humans.forEach((hs, i) => {
       const t = this.teams[hs.side];
-      const h = new Human(hs.device, i + 1, HUMAN_COLORS[i % HUMAN_COLORS.length], t);
+      const h = new Human(hs.device, i + 1, colors[i], t);
       t.humans.push(h);
       this.humans.push(h);
     });

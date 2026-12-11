@@ -40,5 +40,3 @@ export const BASE_SPEED = 100; // player run speed, px/s
 /** The fixed simulation step: 60 steps per second. */
 export const STEP = 1 / 60;
 
-/** Marker colours for player 1-4. */
-export const HUMAN_COLORS = ['#ff5a5a', '#5ad7ff', '#ffe45a', '#7dff6a'];
