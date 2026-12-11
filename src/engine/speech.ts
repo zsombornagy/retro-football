@@ -33,6 +33,13 @@ export interface Line {
   text: string;
   mood: Mood;
   voice: Voice;
+  /**
+   * How long (ms) the line stays worth saying if it can't start at once.
+   * Defaults to 1500 for the first line of a sequence; later lines follow on.
+   */
+  maxAge?: number;
+  /** Checked just before the line starts: false means it is no longer true, so it is skipped. */
+  valid?: () => boolean;
 }
 
 interface Caster {
@@ -41,11 +48,7 @@ interface Caster {
   rate: number;
 }
 
-/**
- * Spoken lines older than this (ms) are stale: they are dropped rather than
- * said late. Only the first line of a sequence can wait; once it starts,
- * the rest follow on.
- */
+/** Default lifetime (ms) of the first line of a sequence: after that it is dropped, not said late. */
 const STALE = 1500;
 /** A sequence that has been talking this long (ms) may be cut off by fresh action. */
 const STALE_TALK = 2500;
@@ -70,12 +73,18 @@ export class Speaker {
   /** The utterance being spoken, if any. */
   private current: SpeechSynthesisUtterance | null = null;
   private seqPriority = 0;
+  /** The current sequence is chat (filler, jokes), which gives way to the action. */
+  private seqChat = false;
   private seqStart = 0;
   private safety: ReturnType<typeof setTimeout> | null = null;
   /** The voice whose turn it is next. */
   next: Voice = 0;
   /** Time of the last line, in ms. */
   lastSpoke = 0;
+  /** The line being said, for subtitles: when it started and (once known) when it ended, in ms. */
+  caption: { text: string; voice: Voice; start: number; end: number | null } | null = null;
+  /** Debug output: every line said, cut, dropped or skipped, and why. */
+  log: ((msg: string) => void) | null = null;
   /** Names of the two voices in use, for the options screen. */
   voiceNames: [string, string] = ['', ''];
   private readonly synth: SpeechSynthesis | null =
@@ -104,9 +113,22 @@ export class Speaker {
     return !!this.current || this.queue.length > 0;
   }
 
+  /** Priority of what is being said now (-1 when quiet). */
+  get priority(): number {
+    return this.busy ? this.seqPriority : -1;
+  }
+
+  /** Stops chat (see speak's `chat`) if that is what is being said, e.g. when an attack builds. */
+  interruptChat(reason: string): void {
+    if (!this.busy || !this.seqChat) return;
+    this.log?.(`CUT   chat (${reason})`);
+    this.stop();
+  }
+
   stop(): void {
     this.queue = [];
     this.current = null;
+    this.caption = null;
     this.clearSafety();
     this.synth?.cancel();
   }
@@ -147,26 +169,33 @@ export class Speaker {
    * While someone is talking, a new sequence cuts in if it matters more
    * (priority 3 over anything below it; 1-2 over chat below them), or if it
    * is action (2+) and the current talk has gone on a while (a goal's lines
-   * only give way to another 3). Otherwise it is dropped.
+   * only give way to another 3). Otherwise it is dropped. `chat` marks filler
+   * that interruptChat() may stop.
    */
-  speak(lines: Line[], priority: number): void {
-    if (!this.synth || !this.active) return;
+  speak(lines: Line[], priority: number, chat = false): boolean {
+    if (!this.synth || !this.active) return false;
     lines = lines.filter((l) => l.text);
-    if (!lines.length) return;
+    if (!lines.length) return false;
     const now = performance.now();
     if (this.busy) {
       const cur = this.seqPriority;
       const longTalk = now - this.seqStart > STALE_TALK;
       const cut = priority > cur ? priority >= 3 || cur < 2 : priority >= 2 && longTalk && (cur < 3 || priority >= 3);
-      if (!cut) return;
+      if (!cut) {
+        this.log?.(`DROP  p${priority} "${lines[0].text}" (busy with p${cur})`);
+        return false;
+      }
+      this.log?.(`CUT   p${cur} for p${priority}`);
       this.stop();
     }
     this.seqPriority = priority;
+    this.seqChat = chat;
     this.seqStart = now;
-    this.queue = lines.map((line, i) => ({ line, deadline: i === 0 ? now + STALE : Infinity }));
+    this.queue = lines.map((line, i) => ({ line, deadline: now + (line.maxAge ?? (i === 0 ? STALE : Infinity)) }));
     this.lastSpoke = now;
     this.next = lines[lines.length - 1].voice === 0 ? 1 : 0;
     this.pump();
+    return true;
   }
 
   /** Says the next line in the queue, skipping any that went stale. */
@@ -177,8 +206,12 @@ export class Speaker {
     if (!synth) return;
     const now = performance.now();
     let q = this.queue.shift();
-    while (q && now > q.deadline) q = this.queue.shift();
+    while (q && (now > q.deadline || q.line.valid?.() === false)) {
+      this.log?.(`SKIP  "${q.line.text}" (${now > q.deadline ? 'too late' : 'no longer true'})`);
+      q = this.queue.shift();
+    }
     if (!q) return;
+    this.log?.(`SAY   p${this.seqPriority} v${q.line.voice} "${q.line.text}"`);
     const l = q.line;
     const c = this.casters[l.voice];
     const mood = MOODS[l.mood];
@@ -193,12 +226,14 @@ export class Speaker {
     const done = () => {
       // Ignore the end of a line that was cut off: a new sequence owns the queue now.
       if (this.current !== u) return;
+      if (this.caption) this.caption.end = performance.now();
       this.onLineEnd?.();
       this.pump();
     };
     u.onend = done;
     u.onerror = done;
     this.current = u;
+    this.caption = { text: l.text, voice: l.voice, start: now, end: null };
     synth.speak(u);
     // Some browsers occasionally never report the end of a line: move on anyway.
     this.safety = setTimeout(done, 2500 + (l.text.length * 140) / u.rate);

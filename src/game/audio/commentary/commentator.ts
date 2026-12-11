@@ -30,6 +30,26 @@ const CO = [
 /** Seconds of quiet before the commentators fill it. */
 const QUIET = 5.5;
 
+/**
+ * How long (ms) each kind of call stays worth saying when it can't start at
+ * once. Play-by-play goes stale in a moment; set pieces and chat can wait.
+ * Anything not listed gets the speaker's default (1.5 s).
+ */
+const MAX_AGE: Partial<Record<LineKey, number>> = {
+  possess: 600, pass: 700, longPass: 800, through: 600, cross: 800, chance: 700,
+  shot: 600, longShot: 700, header: 700, tackle: 900, catchIt: 1000, save: 1000,
+  miss: 1200, over: 1200, post: 1200,
+  throwin: 1500, goalkick: 1500, corner: 2500, retake: 2000, restartAfterGoal: 2500,
+};
+
+/** Match seconds before the same player is named again in routine play-by-play. */
+const NAME_COOLDOWN = 6;
+/** Match seconds before the same chat topic comes up again. */
+const TOPIC_COOLDOWN = 60;
+
+/** Routine calls: named players count towards the name cooldown, and may leave the name out. */
+const ROUTINE: ReadonlySet<LineKey> = new Set(['possess', 'pass', 'longPass', 'tackle', 'catchIt', 'throwin', 'goalkick']);
+
 /** Who and what a line is about. */
 interface About {
   team?: Team;
@@ -62,6 +82,11 @@ class Commentator {
   private possessionSaid = 0;
   private shots: [number, number] = [0, 0];
   private fillerCount = 0;
+  /** Match seconds of commentary so far, for cooldowns. */
+  private time = 0;
+  /** When each player was last named, and each chat topic last used. */
+  private named = new Map<Player, number>();
+  private topics = new Map<LineKey, number>();
 
   constructor() {
     // Safari can pause other audio while speaking: start it again afterwards.
@@ -105,6 +130,9 @@ class Commentator {
     this.lastMinute = -1;
     this.quiet = 0;
     this.fillerCount = 0;
+    this.time = 0;
+    this.named.clear();
+    this.topics.clear();
     this.decks.reset();
     this.speak(
       [
@@ -133,15 +161,71 @@ class Commentator {
     );
   }
 
-  private speak(lines: Line[], priority: number): void {
-    const before = this.speaker.lastSpoke;
-    this.speaker.speak(lines, priority);
-    if (this.speaker.lastSpoke !== before) this.quiet = 0;
+  /**
+   * What to show as a subtitle right now: the line being said, kept up long
+   * enough to read even if the voice is quick (or the browser has no voices).
+   */
+  subtitle(): { text: string; voice: 0 | 1 } | null {
+    const c = this.speaker.caption;
+    if (!c || !this.match) return null;
+    const now = performance.now();
+    const readable = c.start + 700 + c.text.length * 45;
+    if (c.end !== null && now > Math.max(c.end + 300, readable)) return null;
+    return c;
+  }
+
+  /** Turns commentary debugging on or off: every decision goes to the browser console. */
+  set debug(on: boolean) {
+    this.speaker.log = on
+      ? (msg) => console.debug(`[commentary ${this.match ? this.match.clockLabel() : '-'}] ${msg}`)
+      : null;
+  }
+
+  /**
+   * Speaks a sequence. Every line after the first is only said if it is still
+   * true when its turn comes: no goal since, and for chat, no attack building.
+   */
+  private speak(lines: Line[], priority: number, chat = false): boolean {
+    const m = this.match;
+    if (m) {
+      const goals = this.goals(m);
+      for (const l of lines.slice(1)) {
+        const own = l.valid;
+        l.valid = () => this.goals(m) === goals && (!chat || !this.intense(m)) && (!own || own());
+      }
+    }
+    const ok = this.speaker.speak(lines, priority, chat);
+    if (ok) this.quiet = 0;
+    return ok;
   }
 
   /** One line from the commentator whose turn it is. */
-  private say(text: string, priority: number, mood: Mood = 'calm'): void {
-    this.speak([{ text, mood, voice: this.speaker.next }], priority);
+  private say(text: string, priority: number, mood: Mood = 'calm', maxAge?: number, chat = false): boolean {
+    return this.speak([{ text, mood, voice: this.speaker.next, maxAge }], priority, chat);
+  }
+
+  private goals(m: Match): number {
+    return m.teams[0].score + m.teams[1].score;
+  }
+
+  /**
+   * An attack is on: the ball is in the final third of whoever has it (or
+   * last touched it). No chat or jokes then, and any already going stop.
+   */
+  private intense(m: Match): boolean {
+    if (m.phase !== 'play') return false;
+    const b = m.ball;
+    const t = b.owner?.team ?? b.lastTouch?.team;
+    return !!t && t.depthOf(b.y) > 0.68;
+  }
+
+  /** Was this player named in the last few seconds? */
+  private recentlyNamed(p: Player | undefined): boolean {
+    return !!p && this.time - (this.named.get(p) ?? -Infinity) < NAME_COOLDOWN;
+  }
+
+  private markNamed(text: string, ...ps: Array<Player | undefined>): void {
+    for (const p of ps) if (p && text.includes(spoken(p.name))) this.named.set(p, this.time);
   }
 
   private fill(m: Match, s: string, a: About = {}): string {
@@ -176,9 +260,16 @@ class Commentator {
   tick(dt: number): void {
     const m = this.match;
     if (!m || (m.phase !== 'play' && m.phase !== 'restart')) return;
+    this.time += dt;
     this.quiet += dt;
     const o = m.ball.owner;
     if (o) this.possession[o.team.side] += dt;
+
+    // An attack is building: stop the chat and keep quiet until it's over.
+    if (this.intense(m)) {
+      this.speaker.interruptChat('attack building');
+      return;
+    }
 
     const min = m.minute();
     if (min !== this.lastMinute) {
@@ -191,7 +282,7 @@ class Commentator {
         const lines: Line[] = [{ text: this.fill(m, this.decks.draw(`min${min}`, calls) ?? ''), mood: late ? 'tense' : 'calm', voice: this.speaker.next }];
         if (late) lines.push({ text: this.line(m, level ? 'tightLate' : 'hangingOn'), mood: 'tense', voice: this.speaker.other() });
         else if (min >= 35) lines.push({ text: this.line(m, level ? 'tight' : 'leading'), mood: 'calm', voice: this.speaker.other() });
-        this.speak(lines, 1);
+        this.speak(lines, 1, true);
         return;
       }
     }
@@ -202,9 +293,9 @@ class Commentator {
     this.fillerCount++;
     const [a, b] = this.possession;
     const total = a + b;
-    if (total - this.possessionSaid > 50 && Math.max(a, b) / total > 0.58) {
+    if (total - this.possessionSaid > TOPIC_COOLDOWN && Math.max(a, b) / total > 0.58) {
       this.possessionSaid = total;
-      this.say(this.line(m, 'possession', { team: m.teams[a > b ? 0 : 1] }), 0);
+      this.say(this.line(m, 'possession', { team: m.teams[a > b ? 0 : 1] }), 0, 'calm', undefined, true);
       return;
     }
     // Every other filler is a joke, while there are untold jokes left.
@@ -215,12 +306,15 @@ class Commentator {
         const lines: Line[] = [{ text: this.fill(m, setup.trim()), mood: 'calm', voice: this.speaker.next }];
         if (punch) lines.push({ text: this.fill(m, punch.trim()), mood: 'excited', voice: this.speaker.other() });
         else if (this.rng.chance(0.6)) lines.push({ text: this.line(m, 'jokeReply'), mood: 'calm', voice: this.speaker.other() });
-        this.speak(lines, 0);
+        this.speak(lines, 0, true);
         return;
       }
     }
-    const kinds: LineKey[] = ['observation', 'observation', 'crowd', 'crowd', 'sponsorLine', 'stats', 'tactics'];
-    this.say(this.line(m, this.rng.pick(kinds), { team: m.teams[this.rng.int(2)] }), 0);
+    // Topics like stats and the sponsor need a rest between mentions.
+    const all: LineKey[] = ['observation', 'observation', 'crowd', 'crowd', 'sponsorLine', 'stats', 'tactics'];
+    const kinds = all.filter((k) => this.time - (this.topics.get(k) ?? -Infinity) > TOPIC_COOLDOWN || k === 'observation' || k === 'crowd');
+    const kind = this.rng.pick(kinds);
+    if (this.say(this.line(m, kind, { team: m.teams[this.rng.int(2)] }), 0, 'calm', undefined, true)) this.topics.set(kind, this.time);
   }
 
   /** Reacts to something that happened in the match. */
@@ -230,7 +324,13 @@ class Commentator {
     const next = this.speaker.next;
     const other = this.speaker.other();
     const say = (k: LineKey, prio: number, mood: Mood = 'calm', chance = 1) => {
-      if (this.rng.chance(chance)) this.say(this.line(m, k, a), prio, mood);
+      if (!this.rng.chance(chance)) return;
+      // Routine calls leave out anyone named a moment ago (and skip the line if it needs them).
+      const about = ROUTINE.has(k)
+        ? { ...a, player: this.recentlyNamed(a.player) ? undefined : a.player, other: this.recentlyNamed(a.other) ? undefined : a.other }
+        : a;
+      const text = this.line(m, k, about);
+      if (text && this.say(text, prio, mood, MAX_AGE[k])) this.markNamed(text, about.player, about.other);
     };
     switch (e.type) {
       case 'goal':

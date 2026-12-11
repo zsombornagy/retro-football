@@ -1,3 +1,4 @@
+import { commentary } from './game/audio/commentary/commentator';
 import { App } from './app/app';
 import { audio } from './engine/audio';
 import { Input } from './engine/input';
@@ -32,7 +33,11 @@ const input = new Input(window);
 const app = new App(g, input);
 
 // Handy for poking at the game from the browser console during development.
-if (import.meta.env.DEV) (window as unknown as { app: App }).app = app;
+if (import.meta.env.DEV) {
+  (window as unknown as { app: App }).app = app;
+  // Every commentary decision (said, cut, dropped, skipped and why) at the console's "Verbose" level.
+  commentary.debug = true;
+}
 
 let resumeT = 0;
 startLoop(STEP, {

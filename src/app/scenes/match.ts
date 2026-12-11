@@ -8,6 +8,7 @@ import { VIEW_H, VIEW_W } from '../../game/config';
 import { Match, type MatchConfig } from '../../game/sim/match';
 import type { App } from '../app';
 import { drawStatsPanel } from '../stats-panel';
+import { drawSubtitle } from '../subtitles';
 import { Menu, YELLOW } from '../ui';
 import { ResultScene } from './result';
 import { TitleScene } from './title';
@@ -74,7 +75,16 @@ export class MatchScene implements Scene {
   }
 
   render(g: CanvasRenderingContext2D, dt: number): void {
-    this.app.renderer.draw(g, this.match, this.paused ? 0 : dt);
+    const app = this.app;
+    const m = this.match;
+    app.renderer.draw(g, m, this.paused ? 0 : dt);
+    const sub = app.settings.subtitles && !this.paused ? commentary.subtitle() : null;
+    if (sub) {
+      // Like a film subtitle, but always above the button hints: room is kept
+      // for one hint line per person, so it never covers them or jumps about.
+      const hintLines = app.renderer.hints ? m.humans.length : 0;
+      drawSubtitle(g, sub.text, sub.voice, VIEW_H - 4 - hintLines * 10);
+    }
     if (this.paused) {
       g.fillStyle = 'rgba(8,10,28,0.7)';
       g.fillRect(0, 0, VIEW_W, VIEW_H);

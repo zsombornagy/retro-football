@@ -49,6 +49,7 @@ export class OptionsScene implements Scene {
           if (s.commentary) commentary.test();
         },
       },
+      { label: 'SUBTITLES', value: () => onOff(s.subtitles), change: () => (s.subtitles = !s.subtitles) },
       { label: 'MUSIC', value: () => onOff(s.music), change: () => app.toggleMusic() },
       { label: 'SOUND', value: () => onOff(!s.muted), change: () => app.toggleMute() },
     ];
@@ -80,11 +81,11 @@ export class OptionsScene implements Scene {
     drawText(g, 'OPTIONS', VIEW_W / 2, 12, YELLOW, 2, 'center');
     const rows = [...this.options.map((o) => [o.label, o.value()]), ['BACK', '']];
     rows.forEach(([label, value], i) => {
-      const y = 40 + i * 18;
+      const y = 38 + i * 17;
       const active = i === this.sel;
       if (active) {
         g.fillStyle = 'rgba(255,228,90,0.12)';
-        g.fillRect(24, y - 6, VIEW_W - 48, 17);
+        g.fillRect(24, y - 6, VIEW_W - 48, 16);
       }
       if (!value) {
         drawText(g, label, VIEW_W / 2, y, active ? YELLOW : '#ffffff', 1, 'center');
@@ -93,9 +94,9 @@ export class OptionsScene implements Scene {
       drawText(g, label, 40, y, active ? YELLOW : GREY);
       drawText(g, `< ${value} >`, 216, y, active ? YELLOW : '#ffffff', 1, 'center');
     });
-    drawText(g, this.app.scheme.description, VIEW_W / 2, 186, GREY, 1, 'center');
-    drawText(g, 'UP/DOWN: CHOOSE   LEFT/RIGHT OR KICK: CHANGE', VIEW_W / 2, 200, '#ffffff', 1, 'center');
+    drawText(g, this.app.scheme.description, VIEW_W / 2, 196, GREY, 1, 'center');
+    drawText(g, 'UP/DOWN: CHOOSE   LEFT/RIGHT OR KICK: CHANGE', VIEW_W / 2, 208, '#ffffff', 1, 'center');
     const voices = commentary.voices;
-    if (voices && this.app.settings.commentary) drawText(g, `COMMENTARY VOICES: ${voices}`, VIEW_W / 2, 214, GREY, 1, 'center');
+    if (voices && this.app.settings.commentary) drawText(g, `COMMENTARY VOICES: ${voices}`, VIEW_W / 2, 222, GREY, 1, 'center');
   }
 }

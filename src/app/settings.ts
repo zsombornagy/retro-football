@@ -19,6 +19,8 @@ export interface Settings {
   hints: boolean;
   /** Spoken commentary (where the browser can speak). */
   commentary: boolean;
+  /** Show what the commentators say as subtitles. */
+  subtitles: boolean;
   controls: SchemeId;
   /** Side per device id. */
   sides: Record<string, Side>;
@@ -30,7 +32,7 @@ export const HALF_OPTIONS = [60, 120, 180, 300];
 const STORAGE_KEY = 'pixel-pitch-settings';
 
 const DEFAULTS: Settings = {
-  home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, hints: true, commentary: true, controls: 'modern', sides: { kb1: -1 },
+  home: 0, away: 1, halfIdx: 1, level: 1, muted: false, music: true, hints: true, commentary: true, subtitles: true, controls: 'modern', sides: { kb1: -1 },
 };
 
 /** Loads saved settings, repairing anything out of range (an old save, a hand-edited one). */
