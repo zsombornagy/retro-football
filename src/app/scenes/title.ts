@@ -12,6 +12,8 @@ import { HowToScene } from './howto';
 import { HALF_OPTIONS } from '../settings';
 import { MatchScene } from './match';
 import { OptionsScene } from './options';
+import { WhatsNewScene } from './whatsnew';
+import { LATEST } from '../changelog';
 
 /** A big spinning pixel football, drawn pixel by pixel. */
 function drawBigBall(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, spin: number): void {
@@ -36,7 +38,7 @@ function drawBigBall(g: CanvasRenderingContext2D, cx: number, cy: number, r: num
 }
 
 export class TitleScene implements Scene {
-  private menu = new Menu(['PLAY', 'PRACTICE', 'HOW TO PLAY', 'OPTIONS']);
+  private menu = new Menu(['PLAY', 'PRACTICE', 'HOW TO PLAY', "WHAT'S NEW", 'OPTIONS']);
 
   constructor(private app: App) {
     sfx.crowd(0);
@@ -48,7 +50,8 @@ export class TitleScene implements Scene {
     if (pick === 0) this.app.go(new ControllersScene(this.app));
     else if (pick === 1) this.practice();
     else if (pick === 2) this.app.go(new HowToScene(this.app));
-    else if (pick === 3) this.app.go(new OptionsScene(this.app));
+    else if (pick === 3) this.app.go(new WhatsNewScene(this.app));
+    else if (pick === 4) this.app.go(new OptionsScene(this.app));
   }
 
   /** Practice: whoever picked it plays alone with their favourite team, against just a keeper. */
@@ -98,7 +101,11 @@ export class TitleScene implements Scene {
       drawKit(g, homeKit(TEAMS[i]), x, VIEW_H - 12, 1, Math.floor(t * 8 + i) % 4);
     }
 
-    this.menu.draw(g, t, 120, 14);
+    this.menu.draw(g, t, 118, 13);
+    if (app.settings.seenVersion !== LATEST && Math.floor(t * 3) % 2 === 0) {
+      // A version you haven't read about yet.
+      drawTextOutlined(g, 'NEW!', VIEW_W / 2 + 36, 118 + 3 * 13, '#7dff6a', '#10161e', 1);
+    }
     drawText(g, 'SELECT = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'M = MUTE    F11 = FULL SCREEN', VIEW_W / 2, 196, GREY, 1, 'center');
     if (!audio.running && !app.settings.muted && Math.floor(t * 2) % 2 === 0) {

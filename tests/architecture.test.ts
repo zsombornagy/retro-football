@@ -13,7 +13,8 @@ const ALLOWED: Record<string, string[]> = {
   'game/control': ['game/control', 'game/sim', 'game/config', 'engine', 'data'],
   'game/render': ['game/render', 'game/sim', 'game/control', 'game/config', 'data', 'engine'],
   'game/audio': ['game/audio', 'game/sim', 'game/config', 'engine'],
-  app: ['app', 'game', 'data', 'engine'],
+  // The app also reads CHANGELOG.md, for the in-game "what's new" page.
+  app: ['app', 'game', 'data', 'engine', 'CHANGELOG.md?raw'],
 };
 
 /** Simulation code must also not touch browser or audio APIs directly. */

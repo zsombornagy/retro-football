@@ -1,10 +1,17 @@
 # Changelog
 
 What changed in each version of Pixel Pitch. The version, commit and build
-date are shown on the title screen, so you can check which one you're playing.
+date are shown on the title screen, so you can check which one you're playing. The same
+list is on the WHAT'S NEW page in the game.
 
 Versions 0.5.0 to 0.8.0 were numbered afterwards: those builds still showed
 0.4.0 on the title screen.
+
+## 0.10.0 (2026-12-11)
+
+- **What's new, in the game.** The title menu has a WHAT'S NEW page with this
+  list. A green NEW! tag shows next to it when there's a version you haven't
+  read about yet.
 
 ## 0.9.0 (2026-12-11)
 
