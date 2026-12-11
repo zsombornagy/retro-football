@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH_H, PITCH_W, STEP } from '../src/game/config';
-import { assignHuman } from '../src/game/control/switching';
+import { assignHuman, switchTarget } from '../src/game/control/switching';
 import { kick, lobTo, passTo } from '../src/game/sim/kicks';
 import { Match } from '../src/game/sim/match';
 import { shortSpot } from '../src/game/sim/restarts';
@@ -140,6 +140,71 @@ describe('playtest feedback', () => {
       expect(m.phase).toBe('play');
       for (let i = 0; i < 20; i++) m.step(STEP);
       expect(m.restart?.type).not.toBe('throwin');
+    }
+  });
+
+  it('a throw-in thrown down the line and out over the goal line is not taken again', () => {
+    const { m, d } = setupHuman();
+    const home = m.teams[0];
+    // Near the corner of the goal home attack, thrown along the line towards it.
+    const y = home.attackGoalY === PITCH_H ? PITCH_H - 30 : 30;
+    throwInToHome(m, y);
+    waitForTaker(m);
+    const taker = m.restart!.taker;
+    for (const p of m.players) if (p !== taker && !p.isGK) [p.x, p.y] = [PITCH_W / 2, PITCH_H / 2];
+    m.step(STEP);
+    kick(m, taker, 40, home.attackDir * 260, 0, m.humans[0]);
+    for (let i = 0; i < 120 && m.phase === 'play'; i++) m.step(STEP);
+    expect(m.phase).toBe('restart');
+    expect(m.restart!.type).not.toBe('throwin');
+    expect(['goalkick', 'corner']).toContain(m.restart!.type);
+    void d;
+  });
+
+  it('every player has their own stamina: switching gives fresh legs', () => {
+    const { m, d } = setupHuman('modern');
+    const h = m.humans[0];
+    const [a, b] = [m.teams[0].players[6], m.teams[0].players[7]];
+    assignHuman(h, a, 100);
+    // The other keeper holds on to the ball, so nobody else gets it.
+    const gk = m.teams[1].keeper;
+    m.ball.owner = gk;
+    gk.holding = true;
+    gk.aiTimer = 100;
+    d.x = 1;
+    hold(d, { rt: true });
+    for (let i = 0; i < 60 * 3; i++) m.step(STEP);
+    expect(a.stamina).toBeLessThan(0.5);
+    expect(b.stamina).toBe(1);
+    assignHuman(h, b, 100);
+    m.step(STEP);
+    expect(h.sprinting).toBe(true);
+    expect(b.stamina).toBeGreaterThan(0.95);
+  });
+
+  it('the change-player button works mid-slide, picks the marked player, and is not undone at once', () => {
+    for (const scheme of ['modern', 'classic'] as const) {
+      const { m, d } = setupHuman(scheme);
+      const h = m.humans[0];
+      const me = m.teams[0].players[2];
+      assignHuman(h, me);
+      // The ball with an opponent near my player, so the match would like me on him.
+      const o = m.teams[1].players[9];
+      o.x = me.x + 20;
+      o.y = me.y;
+      m.ball.place(o.x, o.y + 4);
+      m.ball.owner = o;
+      me.state = 'slide';
+      me.stateT = 0.5;
+      const target = switchTarget(m, h);
+      expect(target).toBeTruthy();
+      expect(target).not.toBe(me);
+      hold(d, scheme === 'modern' ? { lb: true } : { b: true });
+      m.step(STEP);
+      hold(d, {});
+      expect(h.player).toBe(target);
+      for (let i = 0; i < 50; i++) m.step(STEP);
+      expect(h.player).toBe(target);
     }
   });
 });

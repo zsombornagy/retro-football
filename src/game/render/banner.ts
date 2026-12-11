@@ -28,7 +28,7 @@ export class Banner {
   onEvent(m: Match, e: MatchEvent): void {
     switch (e.type) {
       case 'kickoff':
-        if (e.reason === 'start') this.show(`${m.teams[0].data.name} V ${m.teams[1].data.name}`, 2.5);
+        if (e.reason === 'start') this.show(m.cfg.practice ? 'PRACTICE: TRY OUT THE CONTROLS' : `${m.teams[0].data.name} V ${m.teams[1].data.name}`, 2.5);
         else if (e.reason === 'second-half') this.show('SECOND HALF', 1.5);
         break;
       case 'restart':
@@ -36,6 +36,9 @@ export class Banner {
         break;
       case 'retake':
         this.show(`${LABELS[e.restart]}: TAKE IT AGAIN`, 2);
+        break;
+      case 'addedtime':
+        this.show(`+${e.minutes} ${e.minutes === 1 ? 'MINUTE' : 'MINUTES'} ADDED TIME`, 2.5);
         break;
       case 'halftime':
         this.show('HALF TIME', 3.5, { sponsor: true });

@@ -1,15 +1,16 @@
-import { clamp, dist } from '../../engine/math';
+import { dist } from '../../engine/math';
 import type { Human } from '../sim/human';
 import type { Match } from '../sim/match';
 import { runTo, speedOf } from '../sim/movement';
 import { canAim } from '../sim/restarts';
-import { STAMINA_DRAIN, STAMINA_REGAIN } from '../sim/tuning';
-import { flickSwitch } from './switching';
+import { STAMINA_DRAIN } from '../sim/tuning';
+import { flickSwitch, switchToBall } from './switching';
 
 /**
  * What every control scheme shares: the stick moves and turns the player,
  * a person receiving a pass is helped to meet it, sprinting uses stamina,
- * and the right stick flicks to a teammate. The scheme then handles buttons.
+ * and the change-player button or a right-stick flick moves to a teammate.
+ * The scheme then handles the other buttons.
  */
 
 /** Per-person timers and sprinting, once per step before anyone moves. */
@@ -21,9 +22,13 @@ export function updateHumans(m: Match, dt: number): void {
     h.kickBuffer = m.scheme.kickPressed(d) ? 0.25 : h.kickBuffer - dt;
     h.queuedT -= dt;
     if (h.queuedT <= 0) h.queued = null;
+    const p = h.player;
     const moving = Math.hypot(d.x, d.y) > 0.25;
-    h.sprinting = m.scheme.sprint(d) && moving && h.stamina > 0.02 && m.phase === 'play';
-    h.stamina = clamp(h.stamina + (h.sprinting ? -STAMINA_DRAIN : STAMINA_REGAIN) * dt, 0, 1);
+    h.sprinting = !!p && m.scheme.sprint(d) && moving && p.stamina > 0.02 && m.phase === 'play';
+    if (p && h.sprinting) p.stamina = Math.max(0, p.stamina - STAMINA_DRAIN * dt);
+    // Changing player works whatever the current one is doing: even mid-slide or on the floor.
+    if (p && m.scheme.switchPressed(d)) switchToBall(m, h);
+    flickSwitch(m, h);
   }
 }
 
@@ -77,6 +82,5 @@ export function controlHuman(m: Match, h: Human, dt: number): void {
     }
   }
 
-  flickSwitch(m, h);
   m.scheme.act(m, h, p, dt);
 }

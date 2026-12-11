@@ -10,8 +10,14 @@ import type { Player, Team } from '../sim/player';
  * the most useful player automatically, the way arcade football games do.
  */
 
-/** Gives person h control of player q. If someone else had q, they swap. */
-export function assignHuman(h: Human, q: Player): void {
+/** After changing player by hand, the match leaves the choice alone for this long. */
+export const MANUAL_HOLD = 1.5;
+
+/**
+ * Gives person h control of player q. If someone else had q, they swap.
+ * `hold` is how long before the match may move them on automatically.
+ */
+export function assignHuman(h: Human, q: Player, hold = 0.35): void {
   if (h.player === q) return;
   const other = q.human;
   const old = h.player;
@@ -22,8 +28,9 @@ export function assignHuman(h: Human, q: Player): void {
   }
   h.player = q;
   q.human = h;
-  h.switchCooldown = 0.35;
+  h.switchCooldown = hold;
   h.charging = false;
+  h.action = null;
 }
 
 /** The person on team t whose player is nearest (x, y). Someone without a player counts as nearest. */
@@ -54,11 +61,28 @@ export function assignHumansForKickoff(t: Team, first: Player | null): void {
   });
 }
 
-/** The switch button: to the free teammate nearest where the ball is going. */
-export function switchToBall(m: Match, h: Human): void {
+/**
+ * Who the change-player button would switch person h to right now: the free
+ * teammate nearest where the ball is going. Null when the button does
+ * something else (their player has the ball) or there is nobody to switch to.
+ * The renderer marks this player, so the switch is never a surprise.
+ */
+export function switchTarget(m: Match, h: Human): Player | null {
   const b = m.ball;
-  const q = nearest(h.team.outfield.filter((p) => !p.human && p.upright), b.x + b.vx * 0.25, b.y + b.vy * 0.25);
-  if (q) assignHuman(h, q);
+  const p = h.player;
+  if (!p || b.owner === p || m.restart?.taker === p) return null;
+  if (m.phase !== 'play' && m.phase !== 'restart') return null;
+  return nearest(
+    h.team.outfield.filter((q) => !q.human && q.upright),
+    b.x + b.vx * 0.25,
+    b.y + b.vy * 0.25,
+  );
+}
+
+/** The change-player button. The match won't switch them back straight away. */
+export function switchToBall(m: Match, h: Human): void {
+  const q = switchTarget(m, h);
+  if (q) assignHuman(h, q, MANUAL_HOLD);
 }
 
 /** Right-stick flick: switch to the teammate in that direction. */
@@ -85,7 +109,7 @@ export function flickSwitch(m: Match, h: Human): void {
       best = q;
     }
   }
-  if (best) assignHuman(h, best);
+  if (best) assignHuman(h, best, MANUAL_HOLD);
 }
 
 /**

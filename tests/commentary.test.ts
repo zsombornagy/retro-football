@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JOKES, LINES, MINUTE_CALLS } from '../src/game/audio/commentary/lines';
 import { Decks } from '../src/game/audio/commentary/decks';
 
-const KNOWN = ['player', 'other', 'team', 'opp', 'home', 'away', 'hs', 'as', 'lead', 'trail', 'shots', 'keeper', 'sponsor', 'slogan'];
+const KNOWN = ['player', 'other', 'team', 'opp', 'home', 'away', 'hs', 'as', 'lead', 'trail', 'shots', 'keeper', 'sponsor', 'slogan', 'added'];
 
 describe('commentary lines', () => {
   it('only uses placeholders the commentators know how to fill', () => {

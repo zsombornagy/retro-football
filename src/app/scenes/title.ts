@@ -9,6 +9,8 @@ import type { App } from '../app';
 import { GREY, Menu, YELLOW, drawBackdrop, drawKit } from '../ui';
 import { ControllersScene } from './controllers';
 import { HowToScene } from './howto';
+import { HALF_OPTIONS } from '../settings';
+import { MatchScene } from './match';
 import { OptionsScene } from './options';
 
 /** A big spinning pixel football, drawn pixel by pixel. */
@@ -34,7 +36,7 @@ function drawBigBall(g: CanvasRenderingContext2D, cx: number, cy: number, r: num
 }
 
 export class TitleScene implements Scene {
-  private menu = new Menu(['PLAY', 'HOW TO PLAY', 'OPTIONS']);
+  private menu = new Menu(['PLAY', 'PRACTICE', 'HOW TO PLAY', 'OPTIONS']);
 
   constructor(private app: App) {
     sfx.crowd(0);
@@ -44,8 +46,31 @@ export class TitleScene implements Scene {
   update(): void {
     const pick = this.menu.update(this.app.input.menu);
     if (pick === 0) this.app.go(new ControllersScene(this.app));
-    else if (pick === 1) this.app.go(new HowToScene(this.app));
-    else if (pick === 2) this.app.go(new OptionsScene(this.app));
+    else if (pick === 1) this.practice();
+    else if (pick === 2) this.app.go(new HowToScene(this.app));
+    else if (pick === 3) this.app.go(new OptionsScene(this.app));
+  }
+
+  /** Practice: whoever picked it plays alone with their favourite team, against just a keeper. */
+  private practice(): void {
+    const app = this.app;
+    const s = app.settings;
+    const all = app.input.list();
+    const device = all.find((d) => d.pressed.a || d.pressed.start) ?? app.playing()[0] ?? all[0];
+    if (!device) return;
+    const home = TEAMS[s.home];
+    const away = TEAMS[s.away === s.home ? (s.home + 1) % TEAMS.length : s.away];
+    app.go(
+      new MatchScene(app, {
+        home,
+        away,
+        halfSeconds: HALF_OPTIONS[s.halfIdx],
+        level: s.level,
+        humans: [{ device, side: 0 }],
+        scheme: s.controls,
+        practice: true,
+      }),
+    );
   }
 
   render(g: CanvasRenderingContext2D): void {
@@ -73,7 +98,7 @@ export class TitleScene implements Scene {
       drawKit(g, homeKit(TEAMS[i]), x, VIEW_H - 12, 1, Math.floor(t * 8 + i) % 4);
     }
 
-    this.menu.draw(g, t, 124, 15);
+    this.menu.draw(g, t, 120, 14);
     drawText(g, 'SELECT = SPACE / ENTER / A BUTTON', VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'M = MUTE    F11 = FULL SCREEN', VIEW_W / 2, 196, GREY, 1, 'center');
     if (!audio.running && !app.settings.muted && Math.floor(t * 2) % 2 === 0) {

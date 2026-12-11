@@ -22,6 +22,10 @@ export interface ControlScheme {
   readonly keyboard: readonly KeyboardSet[];
   /** The button that confirms "ready" in menus, and what it is called in this scheme. */
   readonly primary: { button: Button; name: string };
+  /** The change-player button (it does something else when you have the ball). */
+  readonly switchButton: Button;
+  /** Was the change-player button pressed this step? */
+  switchPressed(d: Device): boolean;
   /** Chance per try that a person takes the ball just by running into a dribbler. */
   readonly bumpSteal: number;
   /** Is the sprint button held? */

@@ -5,6 +5,7 @@ import { music } from '../../game/audio/tunes';
 import { VIEW_W } from '../../game/config';
 import type { Match, MatchConfig } from '../../game/sim/match';
 import type { App } from '../app';
+import { drawScorers, drawStatsPanel } from '../stats-panel';
 import { GREY, Menu, YELLOW, drawBackdrop, drawKit } from '../ui';
 import { MatchScene } from './match';
 import { TeamSelectScene } from './teamselect';
@@ -34,18 +35,22 @@ export class ResultScene implements Scene {
 
   render(g: CanvasRenderingContext2D): void {
     const app = this.app;
+    const m = this.match;
     drawBackdrop(g, app);
-    const [home, away] = this.match.teams;
-    drawText(g, 'FULL TIME', VIEW_W / 2, 16, YELLOW, 2, 'center');
-    drawKit(g, home.kit, 70, 80, 3, Math.floor(app.t * 6) % 4);
-    drawKit(g, away.kit, 250, 80, 3, Math.floor(app.t * 6 + 2) % 4);
-    drawText(g, `${home.score} - ${away.score}`, VIEW_W / 2, 52, '#ffffff', 5, 'center');
-    drawText(g, home.data.name, 70, 92, '#ffffff', 1, 'center');
-    drawText(g, away.data.name, 250, 92, '#ffffff', 1, 'center');
+    const [home, away] = m.teams;
+    drawText(g, 'FULL TIME', VIEW_W / 2, 8, YELLOW, 2, 'center');
+    drawKit(g, home.kit, 60, 50, 3, Math.floor(app.t * 6) % 4);
+    drawKit(g, away.kit, 260, 50, 3, Math.floor(app.t * 6 + 2) % 4);
+    drawText(g, `${home.score} - ${away.score}`, VIEW_W / 2, 28, '#ffffff', 5, 'center');
+    drawText(g, home.data.name, 60, 62, '#ffffff', 1, 'center');
+    drawText(g, away.data.name, 260, 62, '#ffffff', 1, 'center');
+    drawScorers(g, m.stats.goals, 0, 60, 72);
+    drawScorers(g, m.stats.goals, 1, 260, 72);
     const verdict = home.score === away.score ? "IT'S A DRAW!" : `${(home.score > away.score ? home : away).data.name} WIN!`;
-    drawText(g, verdict, VIEW_W / 2, 112, YELLOW, 1, 'center');
-    drawText(g, `MATCH SPONSOR: ${this.match.sponsor.name}`, VIEW_W / 2, 124, GREY, 1, 'center');
-    if (this.wait <= 0) this.menu.draw(g, app.t, 140, 14);
-    else drawText(g, '...', VIEW_W / 2, 140, GREY, 1, 'center');
+    drawText(g, verdict, VIEW_W / 2, 64, YELLOW, 1, 'center');
+    drawText(g, `SPONSOR: ${m.sponsor.name}`, VIEW_W / 2, 76, GREY, 1, 'center', null);
+    drawStatsPanel(g, m, 112);
+    if (this.wait <= 0) this.menu.draw(g, app.t, 198, 12);
+    else drawText(g, '...', VIEW_W / 2, 198, GREY, 1, 'center');
   }
 }

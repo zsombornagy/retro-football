@@ -1,9 +1,9 @@
 import { clamp, dist, nearest, norm } from '../../engine/math';
-import { CX, PITCH_H, PITCH_W } from '../config';
+import { CX, PITCH_H, PITCH_W, SIX_DEPTH, SIX_HALF } from '../config';
 import { takeRestart } from '../ai/set-pieces';
 import { assignHuman, nearestHuman } from '../control/switching';
 import type { RestartType } from './events';
-import type { Match, Restart } from './match';
+import type { Line, Match, Restart } from './match';
 import { speedOf } from './movement';
 import type { Player, Team } from './player';
 import { RETAKE_WINDOW, SET_PIECE_DISTANCE, THROW_IN_MIN_INWARD } from './tuning';
@@ -13,10 +13,20 @@ import { RETAKE_WINDOW, SET_PIECE_DISTANCE, THROW_IN_MIN_INWARD } from './tuning
  *
  * The taker walks to the ball, then stands "locked" on the spot, able to aim
  * but not move, until the kick. Opponents are kept back. A throw-in or corner
- * that goes straight out again without anyone else touching it is retaken.
+ * that goes straight back out over the same line, untouched, is retaken.
  */
 
 export function startRestart(m: Match, type: RestartType, team: Team, x: number, y: number, retake = false): void {
+  if (!team.outfield.length && type !== 'goalkick') {
+    // Practice: the keeper-only side can't take throw-ins or corners, so the
+    // other side gets the ball back (a corner at their own end becomes a goal kick).
+    team = m.other(team);
+    if (type === 'corner') {
+      type = 'goalkick';
+      x = CX + (x < CX ? -1 : 1) * SIX_HALF * 0.5;
+      y = y < PITCH_H / 2 ? SIX_DEPTH : PITCH_H - SIX_DEPTH;
+    }
+  }
   m.retake = null;
   m.ball.place(x, y);
   for (const p of m.players) {
@@ -118,7 +128,8 @@ export function restartTaken(m: Match, p: Player): void {
   const r = m.restart!;
   const b = m.ball;
   if (r.type === 'throwin' || r.type === 'corner') {
-    m.retake = { type: r.type, team: r.team, x: r.x, y: r.y, taker: p, t: RETAKE_WINDOW };
+    const line: Line = r.type === 'throwin' ? (r.x < CX ? 'left' : 'right') : r.y < PITCH_H / 2 ? 'top' : 'bottom';
+    m.retake = { type: r.type, line, team: r.team, x: r.x, y: r.y, taker: p, t: RETAKE_WINDOW };
     // The taker stands off the pitch with the ball held in front of him, so an angled
     // throw or corner would start outside the line and be called out at once.
     b.x = clamp(b.x, 1, PITCH_W - 1);
@@ -146,10 +157,13 @@ export function updateRetake(m: Match, dt: number): void {
   if (rt.t <= 0 || m.phase !== 'play' || m.ball.lastTouch !== rt.taker) m.retake = null;
 }
 
-/** A throw-in or corner that went straight out without anyone else touching it is taken again. */
-export function tryRetake(m: Match): boolean {
+/**
+ * A throw-in or corner that went straight back out over its own line, without
+ * anyone else touching it, is taken again. `line` is where the ball went out.
+ */
+export function tryRetake(m: Match, line: Line): boolean {
   const rt = m.retake;
-  if (!rt || m.ball.lastTouch !== rt.taker) return false;
+  if (!rt || rt.line !== line || m.ball.lastTouch !== rt.taker) return false;
   m.ball.owner = null;
   startRestart(m, rt.type, rt.team, rt.x, rt.y, true);
   return true;

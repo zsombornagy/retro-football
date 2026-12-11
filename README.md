@@ -9,19 +9,23 @@ A retro, top-down arcade football game that runs in the browser. Up to four peop
 | ![Title screen](docs/title.png) | ![Three players picking their teams](docs/players.png) |
 | **In play, with button hints** | **Goal!** |
 | ![Match in progress](docs/match.png) | ![Goal celebration](docs/goal.png) |
+| **Full time, with match stats** | **Practice mode** |
+| ![Full-time result with match stats](docs/stats.png) | ![Practice mode kick-off](docs/practice.png) |
 
 ## Features
 
 - **Fast arcade football.** It's 11-a-side on a scrolling pitch with tiny pixel players, and **aftertouch** to bend, lift or dip the ball after you kick it.
 - **Two control layouts.** Modern controls take their cues from today's console football games: assisted passing with a target marker, through balls, finesse shots, sprint with stamina, a standing tackle, chasing the ball, calling for runs and teammate pressing. The classic layout does it all with two buttons.
 - **Local multiplayer for 1-4 players.** The keyboard splits into two control sets (WASD and the arrow keys), and any number of gamepads can join. First each person picks Home, Away or "not playing", then each side picks its own team at the same time. You can play solo vs the CPU, brother vs brother, co-op vs the CPU, or 2v2.
-- **Easy to pick up.** Button hints at the bottom of the screen name each player's own keys or pad buttons and change with the situation. Passes go to feet, chipped balls can't be snatched out of the air by opponents, and a throw-in or corner that goes straight out is simply taken again.
+- **Easy to pick up.** Button hints at the bottom of the screen name each player's own keys or pad buttons and change with the situation. Passes go to feet, chipped balls can't be snatched out of the air by opponents, a marker always shows who the change-player button will switch to, and a throw-in or corner that goes straight back out over its own line is simply taken again.
 - **Set pieces with options.** At throw-ins and corners, tap for a short one, hold for a long throw or a cross, or call a teammate over for a quick short pass.
 - **CPU opponents with three difficulty levels.** Teammates run into space, press, slide-tackle, cross from the wing and make keeper saves (and fumbles). The CPU is tuned to feel fair: a sprinting person is faster than any CPU player, and the CPU gets fewer goes at taking the ball off you.
-- **Full match flow.** Kick-offs, throw-ins, corners, goal kicks, half time with a change of ends, and a full-time result screen.
-- **Commentators.** Two commentators talk through the match using the browser's text-to-speech. They name players on the ball and call passes, crosses, through balls, shots, headers, saves, goals with the scorer and what it means for the score, the clock and possession. Lines carry a mood (an excited, drawn-out "Goal!", a deflated miss) using pitch and speed, big moments are shared between the two voices, and quiet spells get chat and about 60 jokes. Every kind of line is dealt like a shuffled deck, so nothing repeats until the rest have been used, and no joke is told twice in a match. The script lives in `src/game/audio/commentary/lines.ts`. Commentary can be switched off in Options.
+- **Full match flow.** Kick-offs, throw-ins, corners, goal kicks, added time at the end of each half (more after goals, and the referee lets an attack in the box finish), half time with a change of ends, and a full-time result screen.
+- **Match stats.** Possession, shots, shots on target, passes and pass accuracy, tackles won and corners, with the goal scorers and their minutes. They are on the pause screen and the full-time screen.
+- **Practice mode.** Your team against nobody but a keeper, with no clock and the button hints always on. The ball always comes back to you, so you can try every control in peace.
+- **Commentators.** Two commentators talk through the match using the browser's text-to-speech. They name players on the ball and call passes, crosses, through balls, shots, headers, saves, goals with the scorer and what it means for the score, the clock and possession. Lines carry a mood (an excited, drawn-out "Goal!", a deflated miss) using pitch and speed, big moments are shared between the two voices, lines that can't be said in time are dropped rather than said late, and quiet spells get chat and about 60 jokes. Every kind of line is dealt like a shuffled deck, so nothing repeats until the rest have been used, and no joke is told twice in a match. The script lives in `src/game/audio/commentary/lines.ts`. Commentary can be switched off in Options.
 - **Made-up sponsors** like Byte Burger, Turbo Socks and Noodle Net on the advertising boards, with a half-time "brought to you by" spot.
-- **Eight fictional clubs** with their own kits (stripes, hoops, halves, sashes). Kits are switched automatically when two teams clash.
+- **Eight fictional clubs** with their own kits (stripes, hoops, halves, sashes). Kits are switched automatically when two teams clash. Each club has a fixed squad of eleven made-up players, and each player always looks the same.
 - **Retro visuals with some polish.** Outlined pixel players with run, slide, dive and celebration animations, a mowed pitch with worn goalmouths, a crowd that jumps when you score, plus grass flying off kicks, ball trails, net ripples, confetti, camera flashes and screen shake.
 - **Original chiptune music.** A menu theme and a full-time fanfare, played by a small step sequencer (two pulse-wave voices, a triangle bass and noise drums). It can be switched off separately from the sound effects.
 - **No asset files.** Every sprite is drawn in code, the pixel font is a hand-made 3×5 bitmap, and all music and sound (kicks, whistle, crowd) is synthesised with the Web Audio API.
@@ -48,8 +52,8 @@ There are two layouts, chosen in **Options**. **Modern** (the default) works lik
 - **Passing has aim assist:** the pass goes to the teammate nearest where you point, and a ring shows who that is. Hold to add pace.
 - **Shooting:** hold shoot for power. Hold finesse while shooting to curl it into the far corner.
 - **Through ball:** played into space ahead of a teammate, who runs on to it. **Make a run** sends a forward in behind.
-- **Without the ball:** hold pass to chase the ball automatically. Use lob for a standing tackle, shoot for a slide, and switch to change player. On a gamepad, flick the right stick towards the teammate you want. Hold finesse to get a teammate pressing too.
-- **Sprint** is faster than any CPU player, but it uses up energy (the bar under your player), which comes back when you stop sprinting.
+- **Without the ball:** hold pass to chase the ball automatically. Use lob for a standing tackle, shoot for a slide, and switch to change player: a small hollow arrow with the button's name marks who you'd switch to. Switching works even mid-slide, and the game won't switch you straight back. On a gamepad, flick the right stick towards the teammate you want. Hold finesse to get a teammate pressing too.
+- **Sprint** is faster than any CPU player, but it uses up energy (the bar under your player), which comes back when you stop sprinting. Every player has their own energy, so switching to a teammate gives you fresh legs.
 - **First-time kicks:** press pass or shoot just before the ball reaches you.
 
 **Classic**
@@ -109,7 +113,7 @@ flowchart TB
     direction LR
     E1["input"] ~~~ E2["loop · scene"] ~~~ E3["audio · sequencer · speech"] ~~~ E4["font · canvas · rng · math"]
   end
-  data["data/<br/>teams, names, sponsors"]
+  data["data/<br/>teams, squads, sponsors"]
   app --> game
   game --> engine
   game --> data
@@ -121,7 +125,7 @@ The arrows are enforced: `tests/architecture.test.ts` reads every source file an
 | Layer | Folder | Knows about | Job |
 | --- | --- | --- | --- |
 | Engine | `src/engine/` | nothing else | Fixed-step loop, scenes with fades, input devices, Web Audio synth, chiptune sequencer, two-voice speech, bitmap font, seeded RNG |
-| Data | `src/data/` | engine | Eight fictional clubs, kit-clash logic, player names, sponsors |
+| Data | `src/data/` | engine | Eight fictional clubs, kit-clash logic, fixed squads (names and looks), sponsors |
 | Simulation | `src/game/sim/` | ai, control, data, engine | The rules of football. One `Match` object, advanced by `step(dt)` |
 | AI | `src/game/ai/` | sim | What CPU players do each step |
 | Control | `src/game/control/` | sim | What people's buttons do: modern and classic schemes |
@@ -140,14 +144,15 @@ src/
     input.ts              keyboard sets + Gamepad API → uniform Device (held/pressed/released)
     audio.ts              Web Audio context, master gain, tone/noise helpers
     sequencer.ts          text-notated chiptune player, scheduled ahead on the audio clock
-    speech.ts             two text-to-speech voices with moods and priorities
+    speech.ts             two text-to-speech voices with moods and priorities; never late
     font.ts  canvas.ts  rng.ts  math.ts
-  data/                   teams.ts (kits, clash check)  names.ts  sponsors.ts
+  data/                   teams.ts (kits, clash check)  squads.ts (names, looks)  sponsors.ts
   game/
     config.ts             view size, pitch geometry, physics constants
     sim/
       match.ts            Match: state, step order, event queue (on/emit)
       events.ts           every MatchEvent, as a typed union
+      stats.ts            match stats, built from events (possession, shots, passes…)
       tuning.ts           all gameplay numbers: CPU levels, formation, sprint, aftertouch…
       ball.ts  ball-physics.ts     the 2.5D ball and its per-step update
       player.ts  human.ts          Player, Team, and Human (a person steering a player)
@@ -155,7 +160,7 @@ src/
       kicks.ts  passing.ts         every way to kick the ball, and pass targeting
       touches.ts          first touch, headers, keeper handling, tackles and steals
       referee.ts          ball out of play, goals, chances
-      restarts.ts  flow.ts         set pieces, kick-offs, half time, full time
+      restarts.ts  flow.ts         set pieces, kick-offs, added time, half time, full time
     ai/                   index (mode select), outfield, keeper, positioning, set-pieces
     control/              schemes, modern, classic, keymaps, human-control, switching, set-pieces
     render/               match-renderer (the passes), stadium, sprites, actors, camera,
@@ -199,17 +204,17 @@ Inside `Match.step()` the order matters, and is written out in one place:
 
 | # | System | File | What it does |
 | -: | --- | --- | --- |
-| 1 | People | `control/human-control.ts` | Read each person's device: stick, aim, switching, then the scheme's buttons |
-| 2 | Clock | `sim/match.ts` | Runs in play and during set pieces, not at kick-offs |
-| 3 | Retake window | `sim/restarts.ts` | A throw-in or corner that goes straight out is taken again |
+| 1 | People | `control/human-control.ts` | Sprint and stamina, the change-player button and right-stick flick (whatever the player is doing) |
+| 2 | Clock, stats | `sim/match.ts` | The clock runs in play and during set pieces, not at kick-offs; possession is counted |
+| 3 | Retake window | `sim/restarts.ts` | A throw-in or corner that goes straight back out over its own line is taken again |
 | 4 | Chasers | `ai/positioning.ts` | Picks the one player per team who goes for the ball |
 | 5 | Set piece | `sim/restarts.ts` | Walks the taker to the spot, keeps opponents back, lets the CPU take it |
-| 6 | Players | `sim/movement.ts` → `ai/` | CPU decisions, then acceleration towards each player's desired velocity |
+| 6 | Players | `sim/movement.ts` → `ai/`, `control/` | CPU decisions or a person's stick and buttons, then acceleration towards each player's desired velocity |
 | 7 | Ball | `sim/ball-physics.ts` | Aftertouch, curl, flight, bounces |
 | 8 | Touches | `sim/touches.ts` | Who gets the ball, headers, saves, tackles |
 | 9 | Referee | `sim/referee.ts` | Out of play, goals, near misses |
 | 10 | Auto switch | `control/switching.ts` | Hands each person the right player |
-| 11 | Flow | `sim/flow.ts` | Celebrations, half time, full time |
+| 11 | Flow | `sim/flow.ts` | Celebrations, the added-time board, half time, full time |
 | 12 | Events | `sim/match.ts` | Delivers this step's events to listeners |
 
 ### Match flow
@@ -222,13 +227,17 @@ stateDiagram-v2
   play --> restart: ball out of play<br/>(throw-in, corner, goal kick)
   play --> goal: ball crosses the line
   goal --> restart: after 3 s, kick-off<br/>for the team that conceded
-  play --> break: clock runs out
-  restart --> break: clock runs out
+  play --> break: 45 min + added time
+  restart --> break: 45 min + added time
   break --> restart: half time, ends swapped
   break --> [*]: full time (phase "over")
 ```
 
-The phase lives on `Match.phase`. A `restart` carries its type (kick-off, throw-in, corner, goal kick), the team, the spot and the taker. A person on that team takes it with their buttons, and the CPU takes it after a short think (`ai/set-pieces.ts`).
+The phase lives on `Match.phase`. At 45 minutes the fourth official's board goes up (`addedtime`): one to three minutes, plus one per goal in the half, a little more in the second half. The clock reads `45+1'`, and the whistle waits up to a minute and a half of match time while the ball is live in a penalty area.
+
+In **practice** (`MatchConfig.practice`) the away side is only a keeper and there is no clock. Restarts the keeper-only side can't take go to the home side instead.
+
+ A `restart` carries its type (kick-off, throw-in, corner, goal kick), the team, the spot and the taker. A person on that team takes it with their buttons, and the CPU takes it after a short think (`ai/set-pieces.ts`).
 
 ### Events: how the simulation talks to everything else
 
@@ -246,7 +255,7 @@ Events are queued during a step and delivered together at the end of it, so a li
 | --- | --- |
 | Ball contact | `kick` `bounce` `deflect` `post` `challenge` `tackle` `save` |
 | Play by play | `possess` `pass` `through` `lob` `shot` `header` `chance` `miss` `call` |
-| Match flow | `kickoff` `restart` `retake` `goal` `halftime` `fulltime` |
+| Match flow | `kickoff` `restart` `retake` `goal` `addedtime` `halftime` `fulltime` |
 
 ```mermaid
 flowchart TB
@@ -257,7 +266,7 @@ flowchart TB
   M -- events --> T["Tests and the<br/>chart script"]
 ```
 
-Adding a feature like a replay buffer, match stats or achievements is a new listener. The simulation doesn't change.
+Adding a feature like a replay buffer or achievements is a new listener, and the simulation doesn't change. Match stats work the same way, but they are kept on the match itself (`sim/stats.ts`, fed from `emit`) so the pause and result screens and the tests can all read them.
 
 ### The ball
 
@@ -357,7 +366,7 @@ Screen shake is applied by offsetting the camera origin, so every world pass sha
 
 - **Sound effects** (`game/audio/sfx.ts`) are synthesised on the fly with the Web Audio API: filtered noise for the crowd bed and kicks, and short tones for the whistle and menus. `MatchSounds` listens to match events and plays them, with the crowd getting louder as the ball nears either goal.
 - **Music** is written as text, one bar per string (`"E5 - . G5 …"`), with a chord per bar. The sequencer (`engine/sequencer.ts`) compiles this into notes, derives a bass line and arpeggio from the chords, and schedules everything slightly ahead on the audio clock for sample-accurate timing.
-- **Commentary** (`game/audio/commentary/`) listens to events and picks lines from shuffled decks, so nothing repeats until the rest of the deck has been used. Lines carry a mood (excited, calm, deflated), which `engine/speech.ts` turns into pitch and rate for two browser voices. Lines also carry a priority, so a goal interrupts small talk and speech never falls behind the play. The whole script is in `lines.ts`.
+- **Commentary** (`game/audio/commentary/`) listens to events and picks lines from shuffled decks, so nothing repeats until the rest of the deck has been used. Lines carry a mood (excited, calm, deflated), which `engine/speech.ts` turns into pitch and rate for two browser voices. Lines also carry a priority. Nothing is ever queued behind other talk: a new sequence either cuts in (a goal over anything; action over chat or a long-running sequence) or is dropped, and a line that couldn't start within 1.5 s is skipped. That way speech never falls behind the play. When the browser has only one voice, as is common on Windows, the two commentators get clearly different pitch and pace. Options shows which voices are in use. The whole script is in `lines.ts`.
 
 ### Testing
 
@@ -366,7 +375,8 @@ Screen shake is applied by offsetting the camera origin, so every world pass sha
 - **Whole matches.** CPU-vs-CPU and button-mashing four-player matches run to full time. They check the score stays realistic, positions stay finite, ends swap at half time and every person keeps a distinct player.
 - **Determinism.** The same seed gives an identical match, and a different seed gives a different one.
 - **Playtest scenarios.** Each complaint from real playtesting is set up as a scripted situation and checked. Examples: a chipped pass over an opponent, a receiver holding the stick the wrong way, an attacker walking the ball at the keeper, and throw-ins going straight out.
-- **Controls.** Modern pass assist, sprint and stamina, standing tackles, finesse shots and calling for a throw-in.
+- **Controls.** Modern pass assist, sprint and per-player stamina, changing player mid-slide, standing tackles, finesse shots and calling for a throw-in.
+- **Match flow and data.** Added time, stats that add up, fixed squads with unique made-up names, and practice mode (the ball always comes back, the match never ends).
 - **Commentary script.** Every placeholder in every line is one the commentators can fill.
 - **Architecture.** The layer rules above.
 
@@ -374,13 +384,14 @@ Screen shake is applied by offsetting the camera origin, so every world pass sha
 
 | To add… | Touch |
 | --- | --- |
-| A team | `data/teams.ts` (kit colours and pattern; clashes are handled) |
+| A team | `data/teams.ts` (kit colours and pattern; clashes are handled) and its eleven in `data/squads.ts` |
 | A CPU difficulty | a `CpuProfile` in `sim/tuning.ts` |
 | A control scheme | a new `control/*.ts` implementing `ControlScheme`, listed in `SCHEMES` |
 | A new event (e.g. fouls) | `sim/events.ts`, emit it from the sim, react in sounds, commentary or effects |
 | A render effect | `render/effects.ts` `onEvent`, or a new pass in `match-renderer.ts` |
 | A screen | a `Scene` in `app/scenes/`, reached with `app.go(...)` |
-| Stats, replays, achievements | a `match.on(...)` listener |
+| A stat | `sim/stats.ts` `record()`, and a row in `app/stats-panel.ts` |
+| Replays, achievements | a `match.on(...)` listener |
 
 ## Deploying
 

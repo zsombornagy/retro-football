@@ -7,6 +7,7 @@ import { music } from '../../game/audio/tunes';
 import { VIEW_H, VIEW_W } from '../../game/config';
 import { Match, type MatchConfig } from '../../game/sim/match';
 import type { App } from '../app';
+import { drawStatsPanel } from '../stats-panel';
 import { Menu, YELLOW } from '../ui';
 import { ResultScene } from './result';
 import { TitleScene } from './title';
@@ -19,20 +20,22 @@ export class MatchScene implements Scene {
   readonly match: Match;
   private readonly sounds: MatchSounds;
   private paused = false;
-  private pauseMenu = new Menu(['CONTINUE', 'RESTART MATCH', 'QUIT MATCH']);
+  private pauseMenu: Menu;
 
   constructor(
     private app: App,
     private cfg: MatchConfig,
   ) {
     this.match = new Match(cfg);
+    this.pauseMenu = new Menu(cfg.practice ? ['CONTINUE', 'START AGAIN', 'QUIT PRACTICE'] : ['CONTINUE', 'RESTART MATCH', 'QUIT MATCH']);
     music.play(null);
-    app.renderer.hints = app.settings.hints;
+    // Practice is for learning the buttons: always show what they do.
+    app.renderer.hints = app.settings.hints || !!cfg.practice;
     // Listeners first: the opening kick-off event is delivered on the first step.
     app.renderer.attach(this.match);
     this.sounds = new MatchSounds(this.match);
     commentary.stop();
-    commentary.attach(this.match);
+    if (!cfg.practice) commentary.attach(this.match);
   }
 
   private leave(next: Scene): void {
@@ -75,8 +78,14 @@ export class MatchScene implements Scene {
     if (this.paused) {
       g.fillStyle = 'rgba(8,10,28,0.7)';
       g.fillRect(0, 0, VIEW_W, VIEW_H);
-      drawText(g, 'PAUSED', VIEW_W / 2, 70, YELLOW, 3, 'center');
-      this.pauseMenu.draw(g, this.app.t, 110, 14);
+      if (this.cfg.practice) {
+        drawText(g, 'PAUSED', VIEW_W / 2, 70, YELLOW, 3, 'center');
+        this.pauseMenu.draw(g, this.app.t, 110, 14);
+      } else {
+        drawText(g, 'PAUSED', VIEW_W / 2, 24, YELLOW, 3, 'center');
+        this.pauseMenu.draw(g, this.app.t, 56, 13);
+        drawStatsPanel(g, this.match, 114);
+      }
       drawText(g, __BUILD_INFO__, VIEW_W - 3, VIEW_H - 8, '#5a6075', 1, 'right', null);
     }
   }

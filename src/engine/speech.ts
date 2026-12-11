@@ -3,8 +3,9 @@
  * browser's built-in speech synthesis.
  *
  * Browser speech can't act, but each line can have its own pitch, speed and
- * volume, so lines carry a mood. Lines are queued or dropped by priority so
- * speech never lags behind the action.
+ * volume, so lines carry a mood. A new sequence of lines either cuts in or is
+ * dropped, by priority, and a line that could not start in time is skipped,
+ * so speech never lags behind the action.
  *
  * Speech is best effort: some browsers have no voices, and then this does nothing.
  */
@@ -37,6 +38,22 @@ export interface Line {
 interface Caster {
   voice: SpeechSynthesisVoice | null;
   pitch: number;
+  rate: number;
+}
+
+/**
+ * Spoken lines older than this (ms) are stale: they are dropped rather than
+ * said late. Only the first line of a sequence can wait; once it starts,
+ * the rest follow on.
+ */
+const STALE = 1500;
+/** A sequence that has been talking this long (ms) may be cut off by fresh action. */
+const STALE_TALK = 2500;
+
+interface Queued {
+  line: Line;
+  /** Don't start the line after this time (ms). */
+  deadline: number;
 }
 
 export class Speaker {
@@ -45,15 +62,22 @@ export class Speaker {
   /** Called after each line, e.g. to restart audio that the browser paused while speaking. */
   onLineEnd: (() => void) | null = null;
   private casters: [Caster, Caster] = [
-    { voice: null, pitch: 1 },
-    { voice: null, pitch: 1.1 },
+    { voice: null, pitch: 0.95, rate: 1 },
+    { voice: null, pitch: 1.2, rate: 1.06 },
   ];
-  private busyUntil = 0;
-  private busyPriority = 0;
+  /** Lines still to say in the current sequence. */
+  private queue: Queued[] = [];
+  /** The utterance being spoken, if any. */
+  private current: SpeechSynthesisUtterance | null = null;
+  private seqPriority = 0;
+  private seqStart = 0;
+  private safety: ReturnType<typeof setTimeout> | null = null;
   /** The voice whose turn it is next. */
   next: Voice = 0;
   /** Time of the last line, in ms. */
   lastSpoke = 0;
+  /** Names of the two voices in use, for the options screen. */
+  voiceNames: [string, string] = ['', ''];
   private readonly synth: SpeechSynthesis | null =
     typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
 
@@ -75,9 +99,16 @@ export class Speaker {
     return !!this.synth && this.enabled && !this.muted;
   }
 
+  /** Talking, or about to. */
+  get busy(): boolean {
+    return !!this.current || this.queue.length > 0;
+  }
+
   stop(): void {
+    this.queue = [];
+    this.current = null;
+    this.clearSafety();
     this.synth?.cancel();
-    this.busyUntil = 0;
   }
 
   /** The other voice from the one whose turn it is. */
@@ -88,57 +119,93 @@ export class Speaker {
   private pickVoices(): void {
     const voices = (this.synth?.getVoices() ?? []).filter((v) => !AVOID.test(v.name));
     if (!voices.length) return;
-    const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-    const find = (names: string[]) => {
+    const english = voices.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('en'));
+    const pool = english.length ? english : voices;
+    const find = (names: string[], not?: SpeechSynthesisVoice) => {
       for (const n of names) {
-        const v = english.find((x) => x.name.startsWith(n));
+        const v = pool.find((x) => x !== not && x.name.toLowerCase().includes(n.toLowerCase()));
         if (v) return v;
       }
       return null;
     };
-    const lead = find(this.preferred[0]) ?? english.find((v) => v.lang === 'en-GB') ?? english[0] ?? voices[0];
-    const co = find(this.preferred[1].filter((n) => !lead.name.startsWith(n))) ?? english.find((v) => v !== lead) ?? lead;
+    const lead = find(this.preferred[0]) ?? pool.find((v) => /en-gb/i.test(v.lang)) ?? pool[0];
+    const co = find(this.preferred[1], lead) ?? pool.find((v) => v !== lead) ?? lead;
+    // With only one voice (common on Windows), make the two commentators sound
+    // clearly different: a lower, slower lead and a higher, quicker co-commentator.
+    const same = co === lead;
     this.casters = [
-      { voice: lead, pitch: 1 },
-      // With only one voice available, pitch the second one up a little.
-      { voice: co, pitch: co === lead ? 1.15 : 1 },
+      { voice: lead, pitch: same ? 0.8 : 1, rate: same ? 0.95 : 1 },
+      { voice: co, pitch: same ? 1.35 : 1, rate: same ? 1.1 : 1 },
     ];
+    this.voiceNames = [lead.name, co.name];
   }
 
   /**
-   * Speaks a sequence of lines. Priority 3 cuts in over anything; 2 cuts in
-   * over chat (0-1) and queues behind other big moments; lower priorities are
-   * dropped if someone is already talking.
+   * Speaks a sequence of lines, now or never: nothing is queued behind
+   * something else, so the commentary is never late.
+   *
+   * While someone is talking, a new sequence cuts in if it matters more
+   * (priority 3 over anything below it; 1-2 over chat below them), or if it
+   * is action (2+) and the current talk has gone on a while (a goal's lines
+   * only give way to another 3). Otherwise it is dropped.
    */
   speak(lines: Line[], priority: number): void {
     if (!this.synth || !this.active) return;
     lines = lines.filter((l) => l.text);
     if (!lines.length) return;
     const now = performance.now();
-    const busy = now < this.busyUntil || this.synth.speaking;
-    let start = now;
-    if (busy) {
-      if (priority > this.busyPriority && (priority >= 3 || this.busyPriority < 2)) this.synth.cancel();
-      else if (priority >= 2 && this.busyPriority >= 2) start = Math.max(now, this.busyUntil);
-      else return;
+    if (this.busy) {
+      const cur = this.seqPriority;
+      const longTalk = now - this.seqStart > STALE_TALK;
+      const cut = priority > cur ? priority >= 3 || cur < 2 : priority >= 2 && longTalk && (cur < 3 || priority >= 3);
+      if (!cut) return;
+      this.stop();
     }
-    let end = start;
-    for (const l of lines) {
-      const c = this.casters[l.voice];
-      const mood = MOODS[l.mood];
-      const u = new SpeechSynthesisUtterance(l.text);
-      if (c.voice) u.voice = c.voice;
-      u.pitch = Math.min(2, c.pitch * mood.pitch);
-      u.rate = RATE * mood.rate;
-      u.volume = mood.volume;
-      u.onend = () => this.onLineEnd?.();
-      this.synth.speak(u);
-      // Rough guess at how long the line takes, plus a breath between lines.
-      end += 400 + (l.text.length * 70) / u.rate;
-    }
-    this.busyUntil = end;
-    this.busyPriority = priority;
+    this.seqPriority = priority;
+    this.seqStart = now;
+    this.queue = lines.map((line, i) => ({ line, deadline: i === 0 ? now + STALE : Infinity }));
     this.lastSpoke = now;
     this.next = lines[lines.length - 1].voice === 0 ? 1 : 0;
+    this.pump();
+  }
+
+  /** Says the next line in the queue, skipping any that went stale. */
+  private pump(): void {
+    const synth = this.synth;
+    this.clearSafety();
+    this.current = null;
+    if (!synth) return;
+    const now = performance.now();
+    let q = this.queue.shift();
+    while (q && now > q.deadline) q = this.queue.shift();
+    if (!q) return;
+    const l = q.line;
+    const c = this.casters[l.voice];
+    const mood = MOODS[l.mood];
+    const u = new SpeechSynthesisUtterance(l.text);
+    if (c.voice) {
+      u.voice = c.voice;
+      u.lang = c.voice.lang;
+    }
+    u.pitch = Math.min(2, c.pitch * mood.pitch);
+    u.rate = RATE * mood.rate * c.rate;
+    u.volume = mood.volume;
+    const done = () => {
+      // Ignore the end of a line that was cut off: a new sequence owns the queue now.
+      if (this.current !== u) return;
+      this.onLineEnd?.();
+      this.pump();
+    };
+    u.onend = done;
+    u.onerror = done;
+    this.current = u;
+    synth.speak(u);
+    // Some browsers occasionally never report the end of a line: move on anyway.
+    this.safety = setTimeout(done, 2500 + (l.text.length * 140) / u.rate);
+  }
+
+  private clearSafety(): void {
+    if (this.safety !== null) clearTimeout(this.safety);
+    this.safety = null;
   }
 }

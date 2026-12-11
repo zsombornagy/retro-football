@@ -6,7 +6,7 @@ import type { Match } from './match';
 import type { Player } from './player';
 import { keepOpponentsBack, walkTakerToSpot } from './restarts';
 import { updateSlide } from './touches';
-import { SPRINT } from './tuning';
+import { SPRINT, STAMINA_REGAIN } from './tuning';
 
 /**
  * Player movement. Each step, whoever controls a player (a person or the AI)
@@ -50,6 +50,7 @@ export function updatePlayers(m: Match, dt: number): void {
     p.stealCooldown -= dt;
     p.runT -= dt;
     p.pressT -= dt;
+    if (!p.human?.sprinting) p.stamina = Math.min(1, p.stamina + STAMINA_REGAIN * dt);
     if (p.state === 'slide') {
       updateSlide(m, p, dt);
     } else if (p.state === 'dive' || p.state === 'down') {

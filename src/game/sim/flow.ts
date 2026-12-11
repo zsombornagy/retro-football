@@ -3,6 +3,7 @@ import { CX, CY } from '../config';
 import { assignHumansForKickoff } from '../control/switching';
 import type { Match } from './match';
 import type { Team } from './player';
+import { inBox } from './referee';
 import { KICKOFF_DEPTH } from './tuning';
 
 /**
@@ -11,27 +12,55 @@ import { KICKOFF_DEPTH } from './tuning';
  *   restart --kick--> play --ball out--> restart
  *                       |--goal--> goal --3s--> restart (kick-off)
  *                       '--clock--> break --3.5s--> restart (2nd half) | over
+ *
+ * At 45 and 90 minutes the fourth official shows how much time is added
+ * (more after goals), and the half ends when that has been played, though
+ * the referee lets an attack in a penalty area finish first.
  */
 
 const GOAL_CELEBRATION = 3;
 const BREAK_LENGTH = 3.5;
+/** Match minutes the referee waits at most for an attack to finish. */
+const ATTACK_GRACE = 1.5;
 
 export function updateFlow(m: Match, dt: number): void {
   if (m.phase === 'goal' || m.phase === 'break') {
     m.phaseT -= dt;
     if (m.phaseT <= 0) advance(m);
-  } else if ((m.phase === 'play' || m.phase === 'restart') && m.clock >= m.cfg.halfSeconds) {
+    return;
+  }
+  if (m.cfg.practice || (m.phase !== 'play' && m.phase !== 'restart')) return;
+  const hs = m.cfg.halfSeconds;
+  if (m.added === null) {
+    if (m.clock >= hs) showAddedTime(m);
+  } else if (m.clock >= m.halfLength && !(attackOn(m) && m.clock < m.halfLength + (hs * ATTACK_GRACE) / 45)) {
     endHalf(m);
   }
 }
 
+/** The fourth official's board: 1-3 minutes, plus one per goal this half, a little more in the second half. */
+function showAddedTime(m: Match): void {
+  const goals = m.teams[0].score + m.teams[1].score - m.goalsAtHalfStart;
+  const minutes = Math.min(6, 1 + m.rng.int(m.half === 1 ? 2 : 3) + goals);
+  m.added = minutes;
+  m.emit({ type: 'addedtime', minutes });
+}
+
+/** The ball is live in a penalty area: the referee won't blow just yet. */
+function attackOn(m: Match): boolean {
+  const b = m.ball;
+  return m.phase === 'play' && m.teams.some((t) => inBox(t, b.x, b.y));
+}
+
 function advance(m: Match): void {
   if (m.phase === 'goal') {
-    // The team that conceded kicks off.
-    setupKickoff(m, m.other(m.scorer!), 'goal');
+    // The team that conceded kicks off (in practice, always the home side).
+    setupKickoff(m, m.cfg.practice ? m.teams[0] : m.other(m.scorer!), 'goal');
   } else if (m.half === 1) {
     m.half = 2;
     m.clock = 0;
+    m.added = null;
+    m.goalsAtHalfStart = m.teams[0].score + m.teams[1].score;
     for (const t of m.teams) t.attackDir = t.attackDir > 0 ? -1 : 1;
     setupKickoff(m, m.other(m.kickoffFirst), 'second-half');
   } else {

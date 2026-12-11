@@ -70,6 +70,12 @@ export const LINES = {
   throwin: ['Throw in.', 'Throw in to {team}.', 'Throw in, {team}.'],
   goalkick: ['Goal kick.', 'Goal kick for {team}.', 'Goal kick. Time to start again.'],
   retake: ['Let us try that again.', 'Oops. Take it again.', 'The referee is feeling generous today.', 'Second go! That is kind.'],
+  addedTime: [
+    'The fourth official shows {added} of added time.',
+    'There will be {added} added on.',
+    'The board is up: {added} of added time.',
+    '{added} of added time. Plenty can still happen.',
+  ],
   halftime: ['That is half time!', 'The referee blows for half time.', 'And that is the end of the first half.'],
   halftimeChat: [
     '{team} will be the happier of the two.',

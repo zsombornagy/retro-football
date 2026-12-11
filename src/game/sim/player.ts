@@ -56,6 +56,12 @@ export class Player {
   runT = 0;
   /** Time left pressing the ball, asked for by a person (team press). */
   pressT = 0;
+  /**
+   * Sprint energy, 0..1. Each player has their own: switching to a fresh
+   * teammate gives a fresh pair of legs. Drains while a person sprints with
+   * this player and comes back otherwise.
+   */
+  stamina = 1;
 
   constructor(
     readonly team: Team,

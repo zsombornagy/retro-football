@@ -38,8 +38,6 @@ export const FORMATION: ReadonlyArray<{ role: Role } & Slot> = [
 /** How deep each line stands at a kick-off. */
 export const KICKOFF_DEPTH: Record<Role, number> = { GK: 0.02, DEF: 0.16, MID: 0.32, FWD: 0.44 };
 
-export const SKINS = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
-export const HAIRS = ['#2b1d0e', '#4a2f17', '#d9b55a', '#151515', '#8a3b12'];
 
 // ------------------------------------------------------------ people's controls
 
@@ -71,7 +69,7 @@ export const CONTROL_SPEED = 400;
 
 /** Opponents must stand this far from a set piece. */
 export const SET_PIECE_DISTANCE = 40;
-/** A throw-in or corner that goes out untouched within this many seconds is retaken. */
+/** A throw-in or corner that goes back out over its own line, untouched, within this many seconds is retaken. */
 export const RETAKE_WINDOW = 2.5;
 /** Minimum share of a throw's speed that goes into the pitch, so it can't go along or behind the line. */
 export const THROW_IN_MIN_INWARD = 0.35;

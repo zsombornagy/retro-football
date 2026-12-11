@@ -1,7 +1,7 @@
 import type { Device } from '../../engine/input';
 import { Rng } from '../../engine/rng';
 import { awayKit, homeKit, type TeamData } from '../../data/teams';
-import { squadNames } from '../../data/names';
+import { squadOf } from '../../data/squads';
 import { SPONSORS, type Sponsor } from '../../data/sponsors';
 import { HUMAN_COLORS } from '../config';
 import { assignChasers } from '../ai/positioning';
@@ -18,7 +18,8 @@ import { Player, Team } from './player';
 import { checkBallOut, checkChance } from './referee';
 import { updateRestart, updateRetake } from './restarts';
 import { checkPossession, checkSteals } from './touches';
-import { CPU_LEVELS, FORMATION, HAIRS, SKINS, TEAMMATES } from './tuning';
+import { MatchStats } from './stats';
+import { CPU_LEVELS, FORMATION, TEAMMATES } from './tuning';
 
 /**
  * restart: the ball is dead, waiting for a kick-off or set piece to be taken.
@@ -51,9 +52,17 @@ export interface Restart {
   called: Player | null;
 }
 
-/** A set piece just taken: if it goes straight out untouched, it is taken again. */
+/** One of the four lines round the pitch. */
+export type Line = 'top' | 'bottom' | 'left' | 'right';
+
+/**
+ * A throw-in or corner just taken: if it goes straight back out over the line
+ * it was taken from, untouched, it is taken again. Out over any other line it
+ * is a normal goal kick, corner or throw-in.
+ */
 export interface Retake {
   type: RestartType;
+  line: Line;
   team: Team;
   x: number;
   y: number;
@@ -78,6 +87,11 @@ export interface MatchConfig {
   scheme?: SchemeId;
   /** Random seed. The same seed and inputs replay the same match. */
   seed?: number;
+  /**
+   * Practice: the home team against nobody but a keeper, with no clock. The
+   * ball is always given back to the home side when it goes out.
+   */
+  practice?: boolean;
 }
 
 /**
@@ -100,6 +114,7 @@ export class Match {
   readonly scheme: ControlScheme;
   /** Today's (made-up) match sponsor. */
   readonly sponsor: Sponsor;
+  readonly stats = new MatchStats();
 
   phase: Phase = 'restart';
   /** Time left in the goal celebration or break. */
@@ -109,6 +124,10 @@ export class Match {
   half = 1;
   /** Seconds played in this half. */
   clock = 0;
+  /** Minutes of added time this half, once the fourth official has shown the board. */
+  added: number | null = null;
+  /** Goals at the start of this half, to judge how much time to add. */
+  goalsAtHalfStart = 0;
   /** The team that scored most recently. */
   scorer: Team | null = null;
   /** Who was on the ball when a "chance" was last announced. */
@@ -132,10 +151,12 @@ export class Match {
     const cpu = (s: number) => (hasHumans(s) ? TEAMMATES : (CPU_LEVELS[cfg.level] ?? CPU_LEVELS[1]));
     this.teams = [new Team(0, cfg.home, hk, 1, cpu(0)), new Team(1, cfg.away, ak, -1, cpu(1))];
     for (const t of this.teams) {
-      const names = squadNames(t.data.name);
+      const squad = squadOf(t.data);
       FORMATION.forEach((f, i) => {
-        const p = new Player(t, i, f.role, { lat: f.lat, depth: f.depth }, { skin: this.rng.pick(SKINS), hair: this.rng.pick(HAIRS) });
-        p.name = names[i];
+        // Practice: the other side is just a keeper to shoot at.
+        if (cfg.practice && t.side === 1 && f.role !== 'GK') return;
+        const p = new Player(t, i, f.role, { lat: f.lat, depth: f.depth }, { skin: squad[i].skin, hair: squad[i].hair });
+        p.name = squad[i].name;
         t.players.push(p);
         this.players.push(p);
       });
@@ -146,7 +167,7 @@ export class Match {
       t.humans.push(h);
       this.humans.push(h);
     });
-    this.kickoffFirst = this.teams[this.rng.int(2)];
+    this.kickoffFirst = cfg.practice ? this.teams[0] : this.teams[this.rng.int(2)];
     setupKickoff(this, this.kickoffFirst, 'start');
   }
 
@@ -162,6 +183,7 @@ export class Match {
 
   /** Reports an event. Listeners hear it at the end of the step, once the state is consistent. */
   emit(e: MatchEvent): void {
+    this.stats.record(this, e);
     this.pending.push(e);
   }
 
@@ -181,6 +203,7 @@ export class Match {
     b.py = b.y;
     updateHumans(this, dt);
     if (this.phase === 'play' || (this.phase === 'restart' && this.restart?.type !== 'kickoff')) this.clock += dt;
+    this.stats.tick(this, dt);
     updateRetake(this, dt);
     assignChasers(this);
     if (this.phase === 'restart') updateRestart(this, dt);
@@ -203,10 +226,26 @@ export class Match {
     return t === this.teams[0] ? this.teams[1] : this.teams[0];
   }
 
-  /** Match minute for the clock display (0-90). */
+  /** The match minute (0-90), stopping at 45 and 90 during added time. */
   minute(): number {
     const m = Math.floor((this.clock / this.cfg.halfSeconds) * 45);
     return Math.min(45, m) + (this.half - 1) * 45;
+  }
+
+  /** Minutes into added time (0 before it starts). */
+  addedMinute(): number {
+    return Math.max(0, Math.floor((this.clock / this.cfg.halfSeconds) * 45) - 45);
+  }
+
+  /** The clock as shown: "23'", or "90+2'" in added time. */
+  clockLabel(): string {
+    const extra = this.addedMinute();
+    return extra ? `${this.minute()}+${extra}'` : `${this.minute()}'`;
+  }
+
+  /** Seconds into the half at which the whistle goes (once added time is known). */
+  get halfLength(): number {
+    return this.cfg.halfSeconds * (1 + (this.added ?? 0) / 45);
   }
 
   /** The player a team sends after the ball, if any. */

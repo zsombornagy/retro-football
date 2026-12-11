@@ -110,7 +110,7 @@ export class MatchRenderer {
 
     // 5-7.
     if (on('effects')) this.effects.drawWorld(g, ox, oy);
-    if (on('markers')) drawMarkers(g, m, ox, oy, this.time);
+    if (on('markers')) drawMarkers(g, m, ox, oy, this.time, this.label);
     if (on('confetti')) this.effects.drawScreen(g);
 
     // 8. HUD.

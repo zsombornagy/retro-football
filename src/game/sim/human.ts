@@ -20,8 +20,7 @@ export class Human {
   queuedT = 0;
   /** Time since kick was last pressed, for first-time kicks and headers (classic scheme). */
   kickBuffer = 0;
-  /** Sprint energy, 0..1. Drains while sprinting and comes back while not. */
-  stamina = 1;
+  /** Sprinting this step (uses up the player's stamina, see Player.stamina). */
   sprinting = false;
   /** No automatic player change for a moment after a manual one. */
   switchCooldown = 0;

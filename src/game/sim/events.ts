@@ -32,6 +32,7 @@ export type MatchEvent =
   | { type: 'kickoff'; team: Team; reason: 'start' | 'second-half' | 'goal' }
   | { type: 'restart'; team: Team; restart: RestartType; x: number; y: number }
   | { type: 'retake'; team: Team; restart: RestartType; x: number; y: number }
+  | { type: 'addedtime'; minutes: number }
   | { type: 'halftime' }
   | { type: 'fulltime' };
 

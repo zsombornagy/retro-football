@@ -43,16 +43,21 @@ describe('modern controls', () => {
 
   it('sprinting is faster than a CPU player, and runs out of puff', () => {
     const { m, d, p } = onBall();
-    m.ball.owner = null;
-    m.ball.place(100, 100);
     const h = m.humans[0];
+    // The other keeper holds on to the ball, so nobody else gets it.
+    const gk = m.teams[1].keeper;
+    m.ball.owner = gk;
+    gk.holding = true;
+    gk.aiTimer = 100;
+
     d.x = 1;
     d.held.rt = true;
+    h.switchCooldown = 100; // stay on this player
     m.step(STEP);
     const cpu = m.teams[1].players[5];
     expect(speedOf(m, p)).toBeGreaterThan(speedOf(m, cpu) * 1.3);
     for (let i = 0; i < 60 * 6; i++) m.step(STEP);
-    expect(h.stamina).toBeLessThan(0.1);
+    expect(p.stamina).toBeLessThan(0.1);
     expect(h.sprinting).toBe(false);
   });
 

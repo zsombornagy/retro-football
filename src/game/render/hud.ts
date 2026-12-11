@@ -31,15 +31,19 @@ export function drawScoreboard(g: CanvasRenderingContext2D, m: Match): void {
   }
   drawText(g, text, 3 + w / 2, 7, '#ffffff', 1, 'center');
 
-  // Clock with the half shown underneath.
-  const clock = `${m.minute()}'`;
-  const cw = Math.max(textWidth(clock), textWidth('2ND')) + 8;
+  // Clock with the half underneath, and the added time once it has been shown.
+  const clock = m.cfg.practice ? 'PRACTICE' : m.clockLabel();
+  const half = m.cfg.practice ? '' : m.half === 1 ? '1ST' : '2ND';
+  const added = m.added ? ` +${m.added}` : '';
+  const cw = Math.max(textWidth(clock), textWidth(half + added)) + 8;
   g.fillStyle = PANEL;
-  g.fillRect(VIEW_W - cw - 3, 3, cw, 19);
+  g.fillRect(VIEW_W - cw - 3, 3, cw, half ? 19 : 12);
   g.fillStyle = PANEL_EDGE;
   g.fillRect(VIEW_W - cw - 2, 4, cw - 2, 1);
   drawText(g, clock, VIEW_W - 7, 7, '#ffe45a', 1, 'right');
-  drawText(g, m.half === 1 ? '1ST' : '2ND', VIEW_W - 7, 14, '#8a92aa', 1, 'right', null);
+  if (!half) return;
+  drawText(g, half, VIEW_W - 7 - textWidth(added), 14, '#8a92aa', 1, 'right', null);
+  if (added) drawText(g, added, VIEW_W - 7, 14, '#5aff7a', 1, 'right', null);
 }
 
 /** The ball carrier's shirt number and name, top middle. */

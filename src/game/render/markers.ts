@@ -1,15 +1,18 @@
 import { drawTextOutlined } from '../../engine/font';
 import { aimOf } from '../control/modern';
+import { switchTarget } from '../control/switching';
+import type { RestartType } from '../sim/events';
 import type { Human } from '../sim/human';
 import type { Match } from '../sim/match';
 import { assistedTarget } from '../sim/passing';
 import type { Player } from '../sim/player';
 import { MAX_CHARGE } from '../sim/tuning';
+import type { ButtonLabeler } from './hud';
 
 /**
  * Markers drawn over the players, in world space: the arrow over each
- * person's player, the pass-target ring, power and stamina bars, and
- * shout-outs ("HERE!", "RUN!", "KICK!").
+ * person's player, the pass-target ring, who the change-player button would
+ * switch to, power and stamina bars, and shout-outs ("HERE!", "RUN!", "THROW!").
  */
 
 const INK = '#10161e';
@@ -30,7 +33,10 @@ export function previewPass(m: Match, h: Human): Player | null {
   return assistedTarget(m, p, dx, dy);
 }
 
-export function drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number, time: number): void {
+/** What the taker is told to do, over their head. */
+const TAKE: Record<RestartType, string> = { kickoff: 'KICK OFF!', throwin: 'THROW!', corner: 'CORNER!', goalkick: 'KICK!' };
+
+export function drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, oy: number, time: number, label: ButtonLabeler): void {
   const bob5 = Math.floor(time * 5) % 2;
   const shout = (p: Player, text: string) =>
     drawTextOutlined(g, text, Math.round(p.x - ox), Math.round(p.y - oy) - 28 - bob5, '#ffe45a', INK, 1, 'center');
@@ -46,6 +52,8 @@ export function drawMarkers(g: CanvasRenderingContext2D, m: Match, ox: number, o
   for (const h of m.humans) {
     const q = previewPass(m, h);
     if (q) drawPassTarget(g, h, Math.round(q.x - ox), Math.round(q.y - oy), bob5);
+    const s = switchTarget(m, h);
+    if (s) drawSwitchTarget(g, h, Math.round(s.x - ox), Math.round(s.y - oy), label(h.device, m.scheme.switchButton));
   }
   for (const h of m.humans) {
     const p = h.player;
@@ -68,6 +76,26 @@ function drawPassTarget(g: CanvasRenderingContext2D, h: Human, qx: number, qy: n
   g.fillRect(qx, ay + 2, 1, 1);
 }
 
+/**
+ * The player the change-player button would switch to: a small hollow
+ * arrow in the person's colour with the button's name beside it. Kept quieter
+ * than the solid arrow over the player they control now.
+ */
+function drawSwitchTarget(g: CanvasRenderingContext2D, h: Human, sx: number, sy: number, button: string): void {
+  const ty = sy - 21;
+  g.fillStyle = INK;
+  g.fillRect(sx - 4, ty - 1, 9, 5);
+  g.fillStyle = h.color;
+  g.fillRect(sx - 3, ty, 7, 1);
+  g.fillRect(sx - 3, ty, 1, 1);
+  g.fillRect(sx - 2, ty + 1, 1, 1);
+  g.fillRect(sx + 2, ty + 1, 1, 1);
+  g.fillRect(sx - 1, ty + 2, 1, 1);
+  g.fillRect(sx + 1, ty + 2, 1, 1);
+  g.fillRect(sx, ty + 3, 1, 1);
+  drawTextOutlined(g, button, sx + 6, ty - 2, h.color, INK, 1);
+}
+
 /** The bobbing arrow over a person's player, their number, and their power and stamina bars. */
 function drawPersonMarker(g: CanvasRenderingContext2D, m: Match, h: Human, p: Player, sx: number, sy: number, time: number): void {
   const ty = sy - 22 - (Math.floor(time * 4) % 2);
@@ -83,14 +111,14 @@ function drawPersonMarker(g: CanvasRenderingContext2D, m: Match, h: Human, p: Pl
   if (m.humans.length > 1) drawTextOutlined(g, String(h.number), sx + 5, ty - 3, h.color, INK, 1);
   const r = m.restart;
   if (m.phase === 'restart' && r?.ready && r.taker === p && Math.floor(time * 3) % 2 === 0) {
-    drawTextOutlined(g, 'KICK!', sx, ty - 9, '#ffffff', INK, 1, 'center');
+    drawTextOutlined(g, TAKE[r.type], sx, ty - 9, '#ffffff', INK, 1, 'center');
   }
-  if (h.stamina < 0.98) {
+  if (p.stamina < 0.98) {
     // Sprint energy under the player.
     g.fillStyle = INK;
     g.fillRect(sx - 6, sy + 3, 13, 3);
-    g.fillStyle = h.stamina > 0.3 ? '#5ad7ff' : '#ff6a4a';
-    g.fillRect(sx - 5, sy + 4, Math.max(1, Math.round(h.stamina * 11)), 1);
+    g.fillStyle = p.stamina > 0.3 ? '#5ad7ff' : '#ff6a4a';
+    g.fillRect(sx - 5, sy + 4, Math.max(1, Math.round(p.stamina * 11)), 1);
   }
   if (h.charging) {
     // Kick power: yellow, orange, red.

@@ -18,8 +18,14 @@ import { JOKES, LINES, MINUTE_CALLS, type LineKey } from './lines';
  */
 
 /** Clear voices, best first: a lead (British where possible) and a co-commentator. */
-const LEAD = ['Daniel', 'Arthur', 'Oliver', 'Google UK English Male', 'Microsoft Ryan', 'Microsoft George', 'Microsoft Guy', 'Alex', 'Aaron', 'Tom'];
-const CO = ['Samantha', 'Karen', 'Serena', 'Moira', 'Tessa', 'Google UK English Female', 'Google US English', 'Microsoft Sonia', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Zira'];
+const LEAD = [
+  'Daniel', 'Arthur', 'Oliver', 'Google UK English Male', 'Microsoft Ryan', 'Microsoft George', 'Microsoft Guy',
+  'Microsoft Andrew', 'Microsoft Brian', 'Microsoft Christopher', 'Microsoft David', 'Microsoft Mark', 'Alex', 'Aaron', 'Tom',
+];
+const CO = [
+  'Samantha', 'Karen', 'Serena', 'Moira', 'Tessa', 'Google UK English Female', 'Google US English', 'Microsoft Sonia',
+  'Microsoft Libby', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Emma', 'Microsoft Ava', 'Microsoft Hazel', 'Microsoft Susan', 'Microsoft Zira',
+];
 
 /** Seconds of quiet before the commentators fill it. */
 const QUIET = 5.5;
@@ -64,6 +70,14 @@ class Commentator {
 
   get available(): boolean {
     return this.speaker.available;
+  }
+
+  /** The two voices in use, e.g. "DANIEL / SAMANTHA", or "" when not known yet. */
+  get voices(): string {
+    const short = (n: string) => n.replace(/^(Microsoft|Google)\s+/i, '').split(/[\s(-]/)[0].toUpperCase();
+    const [a, b] = this.speaker.voiceNames;
+    if (!a) return '';
+    return a === b ? `${short(a)} (ONE VOICE)` : `${short(a)} / ${short(b)}`;
   }
 
   setEnabled(on: boolean): void {
@@ -296,6 +310,12 @@ class Commentator {
       case 'retake':
         say('retake', 2);
         break;
+      case 'addedtime': {
+        const n = e.minutes;
+        const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n);
+        this.say(this.line(m, 'addedTime').replace('{added}', `${words} ${n === 1 ? 'minute' : 'minutes'}`), 2);
+        break;
+      }
       case 'halftime':
         this.speak(
           [

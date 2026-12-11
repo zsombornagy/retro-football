@@ -95,5 +95,7 @@ export class OptionsScene implements Scene {
     });
     drawText(g, this.app.scheme.description, VIEW_W / 2, 186, GREY, 1, 'center');
     drawText(g, 'UP/DOWN: CHOOSE   LEFT/RIGHT OR KICK: CHANGE', VIEW_W / 2, 200, '#ffffff', 1, 'center');
+    const voices = commentary.voices;
+    if (voices && this.app.settings.commentary) drawText(g, `COMMENTARY VOICES: ${voices}`, VIEW_W / 2, 214, GREY, 1, 'center');
   }
 }

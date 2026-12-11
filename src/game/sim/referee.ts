@@ -55,7 +55,7 @@ function crossGoalLine(m: Match, lineY: number, s: number): void {
       return;
     }
   }
-  if (tryRetake(m)) return;
+  if (tryRetake(m, lineY === 0 ? 'top' : 'bottom')) return;
   const defending = m.teams.find((tm) => tm.goalY === lineY)!;
   const attacking = m.other(defending);
   b.owner = null;
@@ -69,7 +69,7 @@ function crossGoalLine(m: Match, lineY: number, s: number): void {
 }
 
 function throwIn(m: Match, lineX: number): void {
-  if (tryRetake(m)) return;
+  if (tryRetake(m, lineX <= 0 ? 'left' : 'right')) return;
   const b = m.ball;
   const last = b.lastTouch;
   const team = last ? m.other(last.team) : m.teams[0];

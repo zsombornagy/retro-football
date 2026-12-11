@@ -10,7 +10,6 @@ import { MAX_CHARGE } from '../sim/tuning';
 import { MODERN_KEYS } from './keymaps';
 import type { ControlScheme } from './schemes';
 import { onSetPiece, takeSetPiece } from './set-pieces';
-import { switchToBall } from './switching';
 
 /**
  * The modern layout, modelled on today's console football games.
@@ -89,6 +88,8 @@ export const modern: ControlScheme = {
   description: 'MODERN: PASS, SHOOT, LOB, THROUGH BALL AND SPRINT BUTTONS',
   keyboard: MODERN_KEYS,
   primary: { button: 'a', name: 'PASS' },
+  switchButton: 'lb',
+  switchPressed: (d) => d.pressed.lb,
   bumpSteal: 0.15,
   sprint: (d) => d.held.rt,
   kickPressed: (d) => d.pressed.a,
@@ -135,7 +136,6 @@ export const modern: ControlScheme = {
     if (p.locked || !p.upright) return;
     if (d.pressed.x && canSlide(m, p)) startSlide(m, p);
     else if (d.pressed.b && b.owner && b.owner.team !== p.team) standingTackle(m, p, h);
-    if (d.pressed.lb) switchToBall(m, h);
     if (d.held.rb && m.phase === 'play' && b.owner && b.owner.team !== p.team) teamPress(m, p);
   },
 

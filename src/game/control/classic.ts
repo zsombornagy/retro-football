@@ -11,7 +11,6 @@ import { MAX_CHARGE, TAP_TIME } from '../sim/tuning';
 import { CLASSIC_KEYS } from './keymaps';
 import type { ControlScheme } from './schemes';
 import { onSetPiece, takeSetPiece } from './set-pieces';
-import { switchToBall } from './switching';
 
 /**
  * The classic two-button layout of 16-bit football games.
@@ -47,6 +46,8 @@ export const classic: ControlScheme = {
   description: 'CLASSIC: ONE KICK BUTTON AND ONE SWITCH BUTTON',
   keyboard: CLASSIC_KEYS,
   primary: { button: 'a', name: 'KICK' },
+  switchButton: 'b',
+  switchPressed: otherPressed,
   bumpSteal: 0.3,
   sprint: (d) => d.held.rt || d.held.rb,
   kickPressed,
@@ -82,7 +83,6 @@ export const classic: ControlScheme = {
     h.charging = false;
     if (p.locked || !p.upright) return;
     if (kickPressed(d) && canSlide(m, p)) startSlide(m, p);
-    if (otherPressed(d)) switchToBall(m, h);
   },
 
   onReceive(m, h, p) {
