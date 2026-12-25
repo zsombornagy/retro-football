@@ -5,7 +5,7 @@
 // Loads the TypeScript sources through Vite (no build step), plays CPU matches
 // with fixed seeds, and writes small self-contained SVGs to docs/. The SVGs
 // follow the viewer's light or dark mode.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
@@ -22,7 +22,7 @@ const HALF = 120; // the default 2-minute halves
 // ------------------------------------------------------------------ data
 
 const levels = CPU_LEVELS.map((lv, level) => {
-  const totals = { goals: 0, shots: 0, saves: 0 };
+  const totals = { goals: 0, shots: 0, saves: 0, onTarget: 0, passes: 0, passAcc: 0, fouls: 0, cards: 0, pens: 0, ms: 0 };
   const shots = [];
   for (let k = 0; k < MATCHES; k++) {
     const m = new Match({ home: TEAMS[k % 8], away: TEAMS[(k + 3) % 8], halfSeconds: HALF, level, humans: [], seed: 1000 * level + k });
@@ -42,15 +42,31 @@ const levels = CPU_LEVELS.map((lv, level) => {
         const s = open.filter((o) => o.team === e.team).pop();
         if (s) s.goal = true;
         open.length = 0;
+      } else if (e.type === 'foul') {
+        if (e.penalty) totals.pens++;
       } else if (e.type === 'save' && e.speed > 180) {
         totals.saves++;
       } else if (e.type === 'possess' || e.type === 'restart') {
         open.length = 0;
       }
     });
+    const t0 = performance.now();
     while (m.phase !== 'over') m.step(C.STEP);
+    totals.ms += performance.now() - t0;
+    for (const s of m.stats.teams) {
+      totals.onTarget += s.onTarget;
+      totals.passes += s.passes;
+      totals.passAcc += s.passes ? s.passesCompleted / s.passes / 2 : 0.5;
+      totals.fouls += s.fouls;
+      totals.cards += s.yellow + s.red;
+    }
   }
-  return { name: lv.name, goals: totals.goals / MATCHES, shots: totals.shots / MATCHES, saves: totals.saves / MATCHES, shotList: shots };
+  const per = (v) => v / MATCHES;
+  return {
+    name: lv.name, goals: per(totals.goals), shots: per(totals.shots), saves: per(totals.saves), shotList: shots,
+    onTarget: per(totals.onTarget), passes: per(totals.passes), passAcc: per(totals.passAcc), fouls: per(totals.fouls),
+    cards: per(totals.cards), pens: per(totals.pens), ms: per(totals.ms),
+  };
 });
 
 /** Flight of a lob over distance d, using the same launch maths as kicks.ts lobTo(). */
@@ -200,6 +216,32 @@ const legend = (x, y, items) =>
   for (const p of inView.filter((q) => q.goal)) body += `<circle class="s2 ring" cx="${px(p.x).toFixed(1)}" cy="${py(p.y).toFixed(1)}" r="4"/>`;
   body += `<text class="muted" x="16" y="${H - 8}">${MATCHES * 3} CPU matches, all turned to attack the bottom goal</text>`;
   writeFileSync('docs/chart-shots.svg', svg(W, H, body, 'Shot map of the attacking half, with goals highlighted'));
+}
+
+// ------------------------------------------------------------------ README table
+
+{
+  const rows = [
+    ['Goals', (l) => f1(l.goals)],
+    ['Shots', (l) => f1(l.shots)],
+    ['Saves', (l) => f1(l.saves)],
+    ['Passes (completed)', (l) => `${Math.round(l.passes)} (${Math.round(l.passAcc * 100)}%)`],
+    ['Fouls', (l) => f1(l.fouls)],
+    ['Cards', (l) => f1(l.cards)],
+    ['Penalties', (l) => f1(l.pens)],
+  ];
+  const ms = levels.reduce((a, l) => a + l.ms, 0) / levels.length;
+  const table = [
+    `| Per match (${MATCHES} seeded matches per level) | ${levels.map((l) => l.name).join(' | ')} |`,
+    `| --- | ${levels.map(() => '---:').join(' | ')} |`,
+    ...rows.map(([name, fn]) => `| ${name} | ${levels.map(fn).join(' | ')} |`),
+    '',
+    `A full ${(HALF * 2) / 60}-minute match (${(HALF * 2 * 60).toLocaleString('en')} simulation steps) runs headlessly in about ${Math.round(ms)} ms, roughly ${(Math.round((HALF * 2 * 1000) / ms / 100) * 100).toLocaleString('en')} times faster than real time.`,
+  ].join('\n');
+  const readme = readFileSync('README.md', 'utf8');
+  const re = /(<!-- balance:start -->)[\s\S]*?(<!-- balance:end -->)/;
+  if (re.test(readme)) writeFileSync('README.md', readme.replace(re, `$1\n${table}\n$2`));
+  console.log(table);
 }
 
 console.log(levels.map((l) => `${l.name}: ${f1(l.goals)} goals, ${f1(l.shots)} shots, ${f1(l.saves)} saves per match`).join('\n'));

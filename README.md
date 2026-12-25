@@ -32,6 +32,36 @@ A retro, top-down arcade football game that runs in the browser. Up to four peop
 - **No asset files.** Every sprite is drawn in code, the pixel font is a hand-made 3×5 bitmap, and all music and sound (kicks, whistle, crowd) is synthesised with the Web Audio API.
 - **Lightweight.** About 50 KB gzipped with no runtime dependencies. It renders at 320×240 and scales up with crisp pixels, so it runs well on older laptops.
 
+## Tested and balanced by simulation
+
+The football simulation is pure and deterministic: it advances in exact 1/60 s steps, takes all its randomness from a seeded generator, and never touches the browser. So whole matches can be played headlessly, over a thousand times faster than real time, through exactly the same code you play in the browser. That is how the game is tested and tuned:
+
+- **Balance is tuned from measurements, not by feel alone.** `npm run docs:charts` plays 24 seeded CPU-vs-CPU matches per difficulty level and measures them. It redraws the charts below and rewrites the table in this README. When fouls arrived, for example, the first version gave about 10 fouls and 0.8 red cards a match. A few measured tuning passes brought that to about 6 fouls, 2 yellows and a red every third match.
+- **Balance is guarded in CI.** `tests/balance.test.ts` fails if the harder levels stop defending better than the easy one, or if matches drift towards no goals, shooting galleries or too many fouls.
+- **Playtest complaints become tests.** Each problem from real playtesting, such as throw-ins going straight back out or a pass the receiver couldn't reach, is set up as a scripted situation and checked, so it stays fixed.
+- **Same seed, same match.** A test replays a match from its seed and checks it comes out identical, which is also the foundation for replays or online play later.
+
+<!-- balance:start -->
+| Per match (24 seeded matches per level) | EASY | NORMAL | HARD |
+| --- | ---: | ---: | ---: |
+| Goals | 4.1 | 3.5 | 2.2 |
+| Shots | 19.5 | 14.2 | 8.5 |
+| Saves | 12.4 | 9.6 | 5.6 |
+| Passes (completed) | 48 (62%) | 65 (61%) | 93 (62%) |
+| Fouls | 3.0 | 6.5 | 10.1 |
+| Cards | 0.9 | 1.8 | 2.6 |
+| Penalties | 0.2 | 0.3 | 0.1 |
+
+A full 4-minute match (14,400 simulation steps) runs headlessly in about 132 ms, roughly 1,800 times faster than real time.
+<!-- balance:end -->
+
+<p align="center">
+  <img src="docs/chart-levels.svg" alt="Shots, saves and goals per match by CPU level" width="400">
+  <img src="docs/chart-shots.svg" alt="Shot map of the attacking half with goals highlighted" width="400">
+</p>
+
+Harder CPUs defend better: they tackle sooner and keepers save more, so both sides create fewer chances. Tackling sooner also means more fouls. They keep the ball better too, with almost twice as many passes as on easy. Most goals come from inside the box and in front of goal, which is what you'd hope to see.
+
 ## Controls
 
 There are two layouts, chosen in **Options**. **Modern** (the default) works like today's console football games. **Classic** uses just two buttons.
@@ -323,14 +353,7 @@ The keeper has his own logic: he stays on the line between the ball and his goal
 
 ### Balance, measured
 
-The CPU levels are tuned by playing matches headlessly and counting. `npm run docs:charts` replays 24 seeded CPU-vs-CPU matches per level through the real game code and draws these charts:
-
-<p align="center">
-  <img src="docs/chart-levels.svg" alt="Shots, saves and goals per match by CPU level" width="400">
-  <img src="docs/chart-shots.svg" alt="Shot map of the attacking half with goals highlighted" width="400">
-</p>
-
-Harder CPUs defend better: they tackle sooner and keepers save more, so both sides create fewer chances. Most goals come from inside the box and in front of goal, which is what you'd hope to see.
+Difficulty only changes the numbers in a `CpuProfile`, and those numbers are tuned by playing headless matches and counting. The measurements, charts and the CI guardrails are in [Tested and balanced by simulation](#tested-and-balanced-by-simulation) near the top.
 
 ### Rendering
 
@@ -374,7 +397,7 @@ Screen shake is applied by offsetting the camera origin, so every world pass sha
 
 ### Testing
 
-`npm test` runs in a couple of seconds with no browser:
+`npm test` runs about 130 tests in a few seconds with no browser:
 
 - **Whole matches.** CPU-vs-CPU and button-mashing four-player matches run to full time. They check the score stays realistic, positions stay finite, ends swap at half time and every person keeps a distinct player.
 - **Determinism.** The same seed gives an identical match, and a different seed gives a different one.
@@ -382,6 +405,7 @@ Screen shake is applied by offsetting the camera origin, so every world pass sha
 - **Controls.** Modern pass assist, sprint and per-player stamina, changing player mid-slide, standing tackles, finesse shots and calling for a throw-in.
 - **Match flow and data.** Added time, stats that add up, fixed squads with unique made-up names, and practice mode (the ball always comes back, the match never ends).
 - **Commentary script.** Every placeholder in every line is one the commentators can fill.
+- **Balance.** Seeded CPU matches at each level, checked against the tuned ranges (see [Tested and balanced by simulation](#tested-and-balanced-by-simulation)).
 - **Architecture.** The layer rules above.
 
 ### Extending it
