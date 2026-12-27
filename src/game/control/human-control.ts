@@ -17,6 +17,14 @@ import { flickSwitch, switchToBall } from './switching';
 export function updateHumans(m: Match, dt: number): void {
   for (const h of m.humans) {
     const d = h.device;
+    // Both schemes interpret a charge that's no longer held as a kick.
+    if (h.disconnects !== d.disconnects) {
+      h.disconnects = d.disconnects;
+      h.cancelKick();
+      h.queued = null;
+      h.charge = h.queuedT = h.kickBuffer = 0;
+      h.flickReady = true;
+    }
     h.switchCooldown -= dt;
     h.tackleCooldown -= dt;
     h.kickBuffer = m.scheme.kickPressed(d) ? 0.25 : h.kickBuffer - dt;

@@ -10,6 +10,8 @@ export type Action = 'pass' | 'shoot' | 'lob' | 'through';
  */
 export class Human {
   player: Player | null = null;
+  /** Last device interruption handled by the controls. */
+  disconnects = 0;
   /** A kick being powered up by holding a button, and for how long it has been held. */
   charging = false;
   charge = 0;
