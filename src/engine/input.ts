@@ -14,6 +14,8 @@ export interface Device {
   id: string;
   name: string;
   kind: 'keyboard' | 'gamepad';
+  /** Count interruptions so a consumer can notice one even if it was paused. */
+  disconnects: number;
   /** Movement, -1..1 on each axis (analog for gamepads). */
   x: number;
   y: number;
@@ -69,7 +71,7 @@ const noButtons = (): ButtonState => ({ a: false, b: false, x: false, y: false, 
 
 export function makeDevice(id: string, name: string, kind: Device['kind']): Device {
   return {
-    id, name, kind, x: 0, y: 0, rx: 0, ry: 0,
+    id, name, kind, disconnects: 0, x: 0, y: 0, rx: 0, ry: 0,
     held: noButtons(), pressed: noButtons(), released: noButtons(),
     nav: { left: false, right: false, up: false, down: false },
   };
@@ -105,6 +107,8 @@ export class Input {
   private keys = new Set<string>();
   private pressedKeys = new Set<string>();
   private repeat = new Map<string, Record<Dir, number>>();
+  /** Reuse a missing pad only while someone still holds its Device. */
+  private missing = new Map<string, WeakRef<Device>>();
 
   constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
@@ -140,7 +144,7 @@ export class Input {
       seen.add(id);
       let d = this.devices.get(id);
       if (!d) {
-        d = makeDevice(id, name, kind);
+        d = this.missing.get(id)?.deref() ?? makeDevice(id, name, kind);
         this.devices.set(id, d);
       }
       d.name = name;
@@ -188,7 +192,17 @@ export class Input {
       buttons.rt ||= (pad.buttons[PAD_BUTTONS.rt]?.value ?? 0) > 0.3;
       update(`pad${pad.index}`, `PAD ${padNum}`, 'gamepad', x, y, rx, ry, buttons);
     }
-    for (const id of [...this.devices.keys()]) if (!seen.has(id)) this.devices.delete(id);
+    for (const [id, ref] of this.missing) if (seen.has(id) || !ref.deref()) this.missing.delete(id);
+    for (const [id, d] of this.devices) {
+      if (seen.has(id)) continue;
+      this.devices.delete(id);
+      this.repeat.delete(id);
+      if (d.kind === 'gamepad') {
+        // Neutralise the original object without generating button releases.
+        Object.assign(d, makeDevice(id, d.name, d.kind), { disconnects: d.disconnects + 1 });
+        this.missing.set(id, new WeakRef(d));
+      }
+    }
 
     const all = this.list();
     const pads2 = all.filter((d) => d.kind === 'gamepad');
